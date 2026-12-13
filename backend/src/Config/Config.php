@@ -49,4 +49,16 @@ final class Config
             is_string($senha) && $senha !== '' ? $senha : 'Admin1234',
         ];
     }
+
+    /**
+     * Carregar os dados de demonstração num banco novo? Ligado no
+     * docker-compose (DADOS_DEMO=1); desligado por padrão, para que os testes
+     * e quem rodar fora do Docker comecem com o banco vazio.
+     */
+    public static function dadosDeDemonstracao(): bool
+    {
+        $valor = getenv('DADOS_DEMO');
+
+        return is_string($valor) && in_array(strtolower(trim($valor)), ['1', 'true', 'sim', 'yes'], true);
+    }
 }

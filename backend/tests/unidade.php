@@ -51,6 +51,7 @@ $testes = [
     'departamentos e cargos' => 'testeCadastros',
     'férias e afastamentos' => 'testeAusencias',
     'login e perfis' => 'testeAcesso',
+    'dados de demonstração' => 'testeDemonstracao',
     'erros' => 'testeErros',
     'contrato: SQLite' => static fn (): int
         => contrato(new App\Repository\PdoFuncionarioRepository(bancoEmMemoria()), 'sqlite'),

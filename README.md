@@ -7,11 +7,11 @@ Programação Web.
 **Sem frameworks.** Apenas Apache, PHP 8.3, JavaScript (módulos ES nativos), HTML, CSS, SQLite e Docker.
 Nada de Laravel, React, Composer ou `npm install`.
 
-> Estado atual: **Fase 6 de 8**. Os defeitos do projeto original foram corrigidos (Fase 1), o cadastro
+> Estado atual: **Fase 7 de 8**. Os defeitos do projeto original foram corrigidos (Fase 1), o cadastro
 > genérico de pessoas virou o cadastro de funcionários (Fase 2), entraram departamentos e cargos com
 > faixa salarial (Fase 3), o registro de férias e afastamentos (Fase 4), o login com perfis de acesso
-> (Fase 5) e o novo visual com menu lateral e painel (Fase 6). Os dados de demonstração vêm na Fase 7
-> (ver [Roteiro](#9-roteiro)).
+> (Fase 5), o novo visual com menu lateral e painel (Fase 6) e os dados de demonstração com um acesso
+> de cada perfil (Fase 7). Falta a verificação final (ver [Roteiro](#9-roteiro)).
 
 ---
 
@@ -25,12 +25,39 @@ docker compose up --build
 
 Aguarde o backend ficar `healthy` e acesse **<http://localhost:8080>**.
 
-**Primeiro acesso**: na criação do banco, se não houver nenhum usuário, o sistema cria um acesso de RH
-com o e-mail `admin@empresa.com.br` e a senha `Admin1234`. Troque a senha pelo botão "Trocar senha"
-no topo, ou defina outras credenciais antes de subir:
+### Acessos de demonstração
+
+Na primeira subida o banco já vem preenchido: 5 departamentos, 7 cargos, 20 funcionários fictícios
+(17 ativos, 1 afastado e 2 desligados), férias e afastamentos marcados em relação à data de hoje (há
+sempre alguém ausente, algo agendado e histórico concluído) e um acesso de cada perfil:
+
+| Perfil      | E-mail                       | Senha            | Quem é                                     |
+| ----------- | ---------------------------- | ---------------- | ------------------------------------------ |
+| RH          | `admin@empresa.com.br`       | `Admin1234`      | administrador inicial, sem cadastro        |
+| RH          | `rh@empresa.com.br`          | `Rh12345678`     | Juliana Prates, coordenadora de RH         |
+| Gestor      | `gestor@empresa.com.br`      | `Gestor123`      | Ricardo Almeida, gerente de Tecnologia     |
+| Funcionário | `funcionario@empresa.com.br` | `Funcionario123` | Beatriz Fontes, desenvolvedora (equipe do Ricardo) |
+
+Entre com cada um para ver o que cada perfil enxerga (tabela de perfis na seção 2). Os mesmos acessos
+aparecem no log do backend (`docker compose logs backend`).
+
+Os dados de demonstração só entram num banco **sem nenhum departamento e nenhum funcionário**; nunca
+se misturam com dados já cadastrados. Para começar vazio, só com o administrador:
+
+```bash
+DADOS_DEMO=0 docker compose up --build
+```
+
+O administrador inicial é criado quando não há nenhum usuário. Para usar outras credenciais:
 
 ```bash
 ADMIN_EMAIL=rh@minhaempresa.com.br ADMIN_SENHA='OutraSenha123' docker compose up --build
+```
+
+Para voltar ao estado inicial (apaga tudo e recarrega a demonstração):
+
+```bash
+docker compose down -v && docker compose up --build
 ```
 
 ```bash
@@ -309,6 +336,15 @@ engano pode ser excluído, e leva as ausências junto; desligado não pode ser e
 regras essenciais: fim não anterior ao início, férias de no máximo 30 dias (`CHECK`) e **dois gatilhos**
 que recusam períodos sobrepostos do mesmo funcionário, inclusive em dois pedidos simultâneos.
 
+A migração 004 cria `usuarios` (e-mail único, perfil, funcionário ligado, ativo), `sessoes` (só o hash
+do token, com validade) e `falhas_de_login` (para o bloqueio depois de 5 tentativas).
+
+**Dados de demonstração** (`src/Database/DadosDeDemonstracao.php`): carregados por `bin/init-db.php`
+quando `DADOS_DEMO=1` e o banco não tem departamentos nem funcionários, numa única transação. Passam
+pelos mesmos serviços da API, então obedecem a todas as regras (CPF válido, faixa do cargo, férias sem
+sobreposição...). Nomes, e-mails e telefones são inventados; os CPFs são gerados por uma sequência com
+dígitos verificadores calculados, só para passar na validação.
+
 ---
 
 ## 5. Estrutura
@@ -317,7 +353,7 @@ que recusam períodos sobrepostos do mesmo funcionário, inclusive em dois pedid
 .
 ├── docker-compose.yml          # aplicação + perfil "testes"
 ├── backend/
-│   ├── bin/init-db.php         # aplica as migrações na subida do container
+│   ├── bin/init-db.php         # migrações, administrador inicial e dados de demonstração na subida
 │   ├── database/migrations/    # 001_funcionarios, 002_departamentos_cargos, 003_ausencias, 004_usuarios
 │   ├── docker/                 # vhost do Apache, php.ini, entrypoint
 │   ├── public/index.php        # único ponto de entrada da API
@@ -328,7 +364,7 @@ que recusam períodos sobrepostos do mesmo funcionário, inclusive em dois pedid
 │   │   ├── Service/            # regras de negócio (únicos, desligamento, faixa, vínculos, ausências, login, usuários)
 │   │   ├── Domain/             # Funcionario, Departamento, Cargo, Ausencia, Usuario, Perfil, Acesso, Senha, Dinheiro, Cpf, Data
 │   │   ├── Repository/         # interface, implementação PDO, filtro e página
-│   │   ├── Database/           # conexão PDO e Migrator
+│   │   ├── Database/           # conexão PDO, Migrator e dados de demonstração
 │   │   ├── Http/               # Request, Response, Router, Cors, ErrorHandler, Presenter
 │   │   └── Exception/          # erros de domínio, sem HTTP
 │   └── tests/                  # suítes sem PHPUnit
@@ -370,7 +406,7 @@ cd frontend && node tests/rodar.js
 
 | Suíte            | Casos | O que cobre |
 | ---------------- | ----: | ----------- |
-| Unidade (PHP)    | 365   | CPF, validação de cada campo, serviço, filtros, migrações (incluindo a 002 sobre um banco da Fase 2), departamentos e cargos (nome único, faixa, exclusão bloqueada), férias e afastamentos (limites, admissão, sobreposição, gatilhos do banco, desligado), login e perfis (senha, sessão, bloqueio por tentativas, visões por perfil, usuários), erros e o contrato do repositório rodado no SQLite e num dublê em memória |
+| Unidade (PHP)    | 372   | CPF, validação de cada campo, serviço, filtros, migrações (incluindo a 002 sobre um banco da Fase 2), departamentos e cargos (nome único, faixa, exclusão bloqueada), férias e afastamentos (limites, admissão, sobreposição, gatilhos do banco, desligado), login e perfis (senha, sessão, bloqueio por tentativas, visões por perfil, usuários), dados de demonstração, erros e o contrato do repositório rodado no SQLite e num dublê em memória |
 | HTTP (PHP)       | 147   | CRUD, duplicados, busca/filtros/paginação, desligamento e 409, departamentos e cargos (faixa, em uso), férias e afastamentos (regras, filtros, desligamento), login, cookie, 401/403/429, o que cada perfil recebe e o painel de cada perfil, protocolo (404, 405, 415, CORS, HEAD, OPTIONS, Location atrás do proxy) |
 | Frontend (Node)  | 267   | as mesmas regras de validação do backend (inclusive a faixa do cargo, as das ausências e a de senha), máscaras, formatos, cliente HTTP (cookie e aviso de sessão perdida), menu, telas, indicadores do painel e o que cada perfil vê |
 
@@ -411,8 +447,8 @@ funcionários, e desligado não pode ser apagado. O banco de demonstração nunc
 
 - Não há "esqueci minha senha" por e-mail: o RH define uma nova senha na tela de Usuários.
 - A senha inicial do RH (`Admin1234`) é conhecida: troque-a no primeiro acesso.
-- O banco começa vazio: antes do primeiro funcionário, cadastre um departamento e um cargo nas abas
-  correspondentes. Os dados fictícios de demonstração entram na Fase 7.
+- As senhas de demonstração estão neste README: servem para avaliar o sistema, não para produção.
+  Com `DADOS_DEMO=0`, cadastre um departamento e um cargo antes do primeiro funcionário.
 - Use apenas dados fictícios (LGPD).
 
 ---
@@ -427,5 +463,5 @@ funcionários, e desligado não pode ser apagado. O banco de demonstração nunc
 | 4    | Férias e afastamentos                                                    | concluída  |
 | 5    | Login e perfis de acesso (proteção do salário)                           | concluída  |
 | 6    | Novo visual: menu lateral, painel e telas responsivas                    | concluída  |
-| 7    | Docker final, funcionários fictícios carregados automaticamente, README  | a fazer    |
+| 7    | Docker final, funcionários fictícios carregados automaticamente, README  | concluída  |
 | 8    | Verificação final                                                        | a fazer    |
