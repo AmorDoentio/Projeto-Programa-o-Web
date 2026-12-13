@@ -1,5 +1,6 @@
 import { testeApi } from './grupos/api.js';
 import { testeCpf } from './grupos/cpf.js';
+import { testeFormatos } from './grupos/formatos.js';
 import { testeFormulario } from './grupos/formulario.js';
 import { testeTabela } from './grupos/tabela.js';
 import { testeValidacao } from './grupos/validacao.js';
@@ -18,6 +19,7 @@ import { testeValidacao } from './grupos/validacao.js';
 const testes = [
   ['cpf', testeCpf],
   ['validação', testeValidacao],
+  ['formatos', testeFormatos],
   ['api', testeApi],
   ['formulário', testeFormulario],
   ['tabela', testeTabela],

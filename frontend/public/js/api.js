@@ -1,14 +1,15 @@
 import { API_BASE_URL } from './config.js';
 
 /**
- * Erro de API com status HTTP e erros por campo (quando houver).
+ * Erro de API com status HTTP, código e erros por campo (quando houver).
  */
 export class ApiError extends Error {
-  constructor(message, status, fields = {}) {
+  constructor(message, status, fields = {}, code = '') {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.fields = fields;
+    this.code = code;
   }
 }
 
@@ -20,13 +21,38 @@ async function lerJson(response) {
   }
 }
 
+/** Monta a query string só com os filtros preenchidos. */
+export function queryDaListagem({ busca = '', situacao = '', pagina = 1, porPagina } = {}) {
+  const parametros = new URLSearchParams();
+
+  if (String(busca).trim() !== '') {
+    parametros.set('busca', String(busca).trim());
+  }
+
+  if (situacao !== '') {
+    parametros.set('situacao', situacao);
+  }
+
+  if (pagina > 1) {
+    parametros.set('pagina', String(pagina));
+  }
+
+  if (porPagina !== undefined) {
+    parametros.set('por_pagina', String(porPagina));
+  }
+
+  const texto = parametros.toString();
+
+  return texto === '' ? '' : `?${texto}`;
+}
+
 /**
  * Cria o cliente HTTP da API.
  *
  * `baseUrl` e `fetchImpl` entram por parâmetro para permitir testes
  * sem rede e sem depender de globais (inversão de dependência).
  */
-export function criarPessoasApi({
+export function criarFuncionariosApi({
   baseUrl = API_BASE_URL,
   fetchImpl = (entrada, opcoes) => globalThis.fetch(entrada, opcoes),
 } = {}) {
@@ -65,6 +91,7 @@ export function criarPessoasApi({
         erro?.message ?? `Erro inesperado (HTTP ${response.status}).`,
         response.status,
         erro?.fields ?? {},
+        erro?.code ?? '',
       );
     }
 
@@ -82,18 +109,27 @@ export function criarPessoasApi({
   }
 
   return {
-    listar: async () => (await request('/pessoas')).data,
+    /** Devolve { itens, meta } com meta = { total, pagina, por_pagina, total_paginas }. */
+    listar: async (filtros = {}) => {
+      const resposta = await request(`/funcionarios${queryDaListagem(filtros)}`);
 
-    buscar: async (id) => (await request(`/pessoas/${id}`)).data,
+      return { itens: resposta.data, meta: resposta.meta };
+    },
 
-    criar: async (dados) => (await request('/pessoas', { method: 'POST', body: dados })).data,
+    buscar: async (id) => (await request(`/funcionarios/${id}`)).data,
 
-    atualizar: async (id, dados) => (await request(`/pessoas/${id}`, { method: 'PUT', body: dados })).data,
+    criar: async (dados) => (await request('/funcionarios', { method: 'POST', body: dados })).data,
 
-    remover: async (id) => request(`/pessoas/${id}`, { method: 'DELETE' }),
+    atualizar: async (id, dados) => (await request(`/funcionarios/${id}`, { method: 'PUT', body: dados })).data,
+
+    desligar: async (id, dataDesligamento) => (await request(`/funcionarios/${id}/desligamento`, {
+      method: 'POST',
+      body: { data_desligamento: dataDesligamento },
+    })).data,
+
+    remover: async (id) => request(`/funcionarios/${id}`, { method: 'DELETE' }),
   };
 }
 
 /** Instância usada pela aplicação, com a configuração padrão. */
-export const pessoasApi = criarPessoasApi();
-
+export const funcionariosApi = criarFuncionariosApi();

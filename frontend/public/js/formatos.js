@@ -1,0 +1,78 @@
+import { somenteDigitos } from './cpf.js';
+
+/**
+ * Formatação para exibição: telefone, datas, dinheiro e situação.
+ * Funções puras, testadas no Node sem DOM.
+ */
+
+/** "31987654321" → "(31) 98765-4321"; "1134567890" → "(11) 3456-7890". */
+export function formatarTelefone(valor) {
+  const digitos = somenteDigitos(valor).slice(0, 11);
+
+  if (digitos.length <= 2) {
+    return digitos.length === 0 ? '' : `(${digitos}`;
+  }
+
+  const ddd = digitos.slice(0, 2);
+  const numero = digitos.slice(2);
+
+  if (numero.length <= 4) {
+    return `(${ddd}) ${numero}`;
+  }
+
+  // Fixo tem 8 dígitos (4 + 4); celular tem 9 (5 + 4).
+  const corte = numero.length === 9 ? 5 : 4;
+
+  return `(${ddd}) ${numero.slice(0, corte)}-${numero.slice(corte)}`;
+}
+
+/** "2020-01-15" → "15/01/2020". Valor fora do padrão volta como veio. */
+export function formatarData(iso) {
+  const partes = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso ?? ''));
+
+  return partes ? `${partes[3]}/${partes[2]}/${partes[1]}` : String(iso ?? '');
+}
+
+const MOEDA = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+
+/** 4500.5 → "R$ 4.500,50" (com o espaço especial que o Intl usa). */
+export function formatarMoeda(valor) {
+  return MOEDA.format(Number(valor));
+}
+
+/**
+ * Salário digitado como no Brasil ("4.500,50") ou como na API ("4500.50")
+ * vira o formato da API. Com vírgula, o ponto é separador de milhar.
+ */
+export function salarioParaApi(texto) {
+  const valor = String(texto ?? '').trim().replace(/^R\$\s*/, '');
+
+  if (valor.includes(',')) {
+    return valor.replace(/\./g, '').replace(',', '.');
+  }
+
+  return valor;
+}
+
+/** 4500.5 → "4500,50", para preencher o campo na edição. */
+export function salarioParaCampo(valor) {
+  return Number(valor).toFixed(2).replace('.', ',');
+}
+
+const ROTULOS_SITUACAO = {
+  ativo: 'Ativo',
+  afastado: 'Afastado',
+  desligado: 'Desligado',
+};
+
+export function rotuloSituacao(situacao) {
+  return ROTULOS_SITUACAO[situacao] ?? situacao;
+}
+
+/** Data de hoje no fuso do navegador, no formato AAAA-MM-DD. */
+export function hojeIso(agora = new Date()) {
+  const mes = String(agora.getMonth() + 1).padStart(2, '0');
+  const dia = String(agora.getDate()).padStart(2, '0');
+
+  return `${agora.getFullYear()}-${mes}-${dia}`;
+}

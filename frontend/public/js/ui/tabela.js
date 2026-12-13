@@ -1,11 +1,14 @@
 import { formatarCpf } from '../cpf.js';
+import {
+  formatarData, formatarMoeda, formatarTelefone, rotuloSituacao,
+} from '../formatos.js';
 
 /**
- * Tabela de cadastros: estado de carregamento e renderização das linhas.
+ * Tabela de funcionários: estado de carregamento, linhas e paginação.
  * Consulta o DOM sob demanda (sem efeito colateral no import).
  */
 
-const TOTAL_COLUNAS = 5;
+const TOTAL_COLUNAS = 7;
 
 function elemento(seletor) {
   return document.querySelector(seletor);
@@ -19,7 +22,7 @@ export function exibirCarregando() {
   const celula = document.createElement('td');
   celula.colSpan = TOTAL_COLUNAS;
   celula.className = 'tabela-carregando';
-  celula.textContent = 'Carregando cadastros...';
+  celula.textContent = 'Carregando funcionários...';
   linha.append(celula);
   corpoTabela.append(linha);
 
@@ -27,80 +30,162 @@ export function exibirCarregando() {
   elemento('#contador').textContent = '';
 }
 
-export function renderizarTabela(pessoas, acoes) {
+/**
+ * @param {object[]} funcionarios itens da página
+ * @param {{total:number, pagina:number, total_paginas:number}} meta
+ * @param {{filtrando:boolean}} contexto se há busca ou filtro ativo
+ */
+export function renderizarTabela(funcionarios, meta, acoes, { filtrando = false } = {}) {
   const corpoTabela = elemento('#corpo-tabela');
   corpoTabela.replaceChildren();
 
-  pessoas.forEach((pessoa) => {
-    corpoTabela.append(criarLinha(pessoa, acoes));
+  funcionarios.forEach((funcionario) => {
+    corpoTabela.append(criarLinha(funcionario, acoes));
   });
 
-  elemento('#estado-vazio').hidden = pessoas.length > 0;
-  elemento('#contador').textContent = textoDoContador(pessoas.length);
+  const vazio = elemento('#estado-vazio');
+  vazio.hidden = funcionarios.length > 0;
+  vazio.textContent = textoDoEstadoVazio(filtrando);
+
+  elemento('#contador').textContent = textoDoContador(meta.total);
+  renderizarPaginacao(meta);
 }
 
-/** Com a lista vazia o aviso de "nenhum cadastro" já fala por si. */
+export function textoDoEstadoVazio(filtrando) {
+  return filtrando
+    ? 'Nenhum funcionário encontrado com esses filtros.'
+    : 'Nenhum funcionário cadastrado ainda. Use o formulário acima para começar.';
+}
+
+/** Com a lista vazia o aviso de "nenhum funcionário" já fala por si. */
 export function textoDoContador(total) {
   if (total === 0) {
     return '';
   }
 
-  return total === 1 ? '1 pessoa cadastrada.' : `${total} pessoas cadastradas.`;
+  return total === 1 ? '1 funcionário encontrado.' : `${total} funcionários encontrados.`;
+}
+
+export function textoDaPagina({ pagina, total_paginas: totalPaginas }) {
+  return `Página ${pagina} de ${totalPaginas}`;
+}
+
+function renderizarPaginacao(meta) {
+  elemento('#pagina-atual').textContent = meta.total === 0 ? '' : textoDaPagina(meta);
+  elemento('#pagina-anterior').disabled = meta.pagina <= 1;
+  elemento('#pagina-proxima').disabled = meta.pagina >= meta.total_paginas;
+}
+
+export function aoMudarDePagina(handler) {
+  elemento('#pagina-anterior').addEventListener('click', () => handler(-1));
+  elemento('#pagina-proxima').addEventListener('click', () => handler(1));
 }
 
 /**
- * Desabilita o botão "Excluir" da linha enquanto o DELETE está em curso.
+ * Desabilita os botões da linha enquanto uma ação (desligar, excluir) está
+ * em curso: o segundo clique não dispara outra requisição.
  */
-export function definirRemocaoEmAndamento(id, emAndamento) {
-  const botao = document.querySelector(`[data-remover-id="${Number(id)}"]`);
-
-  if (botao) {
+export function definirAcaoEmAndamento(id, emAndamento) {
+  document.querySelectorAll(`[data-acao-id="${Number(id)}"]`).forEach((botao) => {
     botao.disabled = emAndamento;
     botao.setAttribute('aria-busy', String(emAndamento));
-  }
+  });
 }
 
-function criarLinha(pessoa, acoes) {
+function criarLinha(funcionario, acoes) {
   const linha = document.createElement('tr');
+
+  if (funcionario.situacao === 'desligado') {
+    linha.className = 'linha-desligada';
+  }
+
   linha.append(
-    criarCelula(pessoa.nome),
-    criarCelula(formatarCpf(pessoa.cpf)),
-    criarCelula(pessoa.rg),
-    criarCelula(pessoa.nome_genitora),
-    criarCelulaAcoes(pessoa, acoes),
+    criarCelula(funcionario.nome),
+    criarCelula(formatarCpf(funcionario.cpf), 'celula-numero'),
+    criarCelulaContato(funcionario),
+    criarCelula(formatarData(funcionario.data_admissao), 'celula-numero'),
+    criarCelula(formatarMoeda(funcionario.salario), 'celula-numero'),
+    criarCelulaSituacao(funcionario),
+    criarCelulaAcoes(funcionario, acoes),
   );
 
   return linha;
 }
 
-function criarCelula(texto) {
+function criarCelula(texto, classe = '') {
   const celula = document.createElement('td');
   celula.textContent = texto;
+
+  if (classe !== '') {
+    celula.className = classe;
+  }
 
   return celula;
 }
 
-function criarCelulaAcoes(pessoa, { aoEditar, aoRemover }) {
+function criarCelulaContato(funcionario) {
+  const celula = document.createElement('td');
+  const email = document.createElement('span');
+  email.className = 'contato-email';
+  email.textContent = funcionario.email;
+
+  const telefone = document.createElement('span');
+  telefone.className = 'contato-telefone';
+  telefone.textContent = formatarTelefone(funcionario.telefone);
+
+  celula.append(email, telefone);
+
+  return celula;
+}
+
+function criarCelulaSituacao(funcionario) {
+  const celula = document.createElement('td');
+  const selo = document.createElement('span');
+  selo.className = `selo selo--${funcionario.situacao}`;
+  selo.textContent = rotuloSituacao(funcionario.situacao);
+  celula.append(selo);
+
+  if (funcionario.data_desligamento) {
+    const data = document.createElement('span');
+    data.className = 'selo-data';
+    data.textContent = `em ${formatarData(funcionario.data_desligamento)}`;
+    celula.append(data);
+  }
+
+  return celula;
+}
+
+function botao(texto, rotulo, classe, id, aoClicar) {
+  const elementoBotao = document.createElement('button');
+  elementoBotao.type = 'button';
+  elementoBotao.className = classe;
+  elementoBotao.textContent = texto;
+  elementoBotao.setAttribute('aria-label', rotulo);
+  elementoBotao.dataset.acaoId = String(id);
+  elementoBotao.addEventListener('click', aoClicar);
+
+  return elementoBotao;
+}
+
+/** Desligado é histórico: sem editar, desligar nem excluir. */
+function criarCelulaAcoes(funcionario, { aoEditar, aoDesligar, aoRemover }) {
   const celula = document.createElement('td');
   const grupo = document.createElement('div');
   grupo.className = 'grupo-acoes';
 
-  const botaoEditar = document.createElement('button');
-  botaoEditar.type = 'button';
-  botaoEditar.className = 'botao-acao';
-  botaoEditar.textContent = 'Editar';
-  botaoEditar.setAttribute('aria-label', `Editar ${pessoa.nome}`);
-  botaoEditar.addEventListener('click', () => aoEditar(pessoa.id));
+  if (funcionario.situacao === 'desligado') {
+    const aviso = document.createElement('span');
+    aviso.className = 'sem-acoes';
+    aviso.textContent = 'Histórico';
+    grupo.append(aviso);
+  } else {
+    grupo.append(
+      botao('Editar', `Editar ${funcionario.nome}`, 'botao-acao', funcionario.id, () => aoEditar(funcionario.id)),
+      botao('Desligar', `Desligar ${funcionario.nome}`, 'botao-acao botao-acao--alerta', funcionario.id, () => aoDesligar(funcionario)),
+      botao('Excluir', `Excluir ${funcionario.nome}`, 'botao-acao botao-acao--perigo', funcionario.id, () => aoRemover(funcionario)),
+    );
+  }
 
-  const botaoRemover = document.createElement('button');
-  botaoRemover.type = 'button';
-  botaoRemover.className = 'botao-acao botao-acao--perigo';
-  botaoRemover.textContent = 'Excluir';
-  botaoRemover.setAttribute('aria-label', `Excluir ${pessoa.nome}`);
-  botaoRemover.dataset.removerId = String(pessoa.id);
-  botaoRemover.addEventListener('click', () => aoRemover(pessoa));
-
-  grupo.append(botaoEditar, botaoRemover);
   celula.append(grupo);
 
   return celula;

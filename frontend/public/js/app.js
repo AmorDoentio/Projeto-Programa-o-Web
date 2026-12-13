@@ -1,5 +1,5 @@
-import { ApiError, pessoasApi } from './api.js';
-import { validarPessoa } from './validador.js';
+import { ApiError, funcionariosApi } from './api.js';
+import { validarDesligamento, validarFuncionario } from './validador.js';
 import * as ui from './ui.js';
 
 /**
@@ -11,10 +11,26 @@ import * as ui from './ui.js';
 let enviando = false;
 
 /**
- * Exclusões em curso, por id: o segundo clique em "Excluir" (ou a confirmação
- * repetida) não dispara outro DELETE que voltaria com 404.
+ * Ações em curso por id (desligar, excluir): o segundo clique não dispara
+ * outra requisição que voltaria com 404 ou 409.
  */
-const removendo = new Set();
+const emAndamento = new Set();
+
+/** Página atual da listagem; volta para 1 quando a busca ou o filtro mudam. */
+let paginaAtual = 1;
+let totalPaginas = 1;
+
+/**
+ * Cada carregamento ganha um número. Se o usuário digita rápido, uma resposta
+ * antiga pode chegar depois da nova: só a do último pedido é desenhada.
+ */
+let ultimoCarregamento = 0;
+
+const acoesDaTabela = {
+  aoEditar: iniciarEdicao,
+  aoDesligar: abrirDesligamento,
+  aoRemover: excluirFuncionario,
+};
 
 /**
  * `destacarCampos` só faz sentido quando o erro veio do formulário: um erro
@@ -34,23 +50,41 @@ function tratarErro(erro, mensagemPadrao, { destacarCampos = false } = {}) {
   ui.exibirMensagem(mensagemPadrao, 'erro');
 }
 
-async function carregarPessoas() {
+async function carregarFuncionarios() {
+  const numero = ++ultimoCarregamento;
+  const filtros = ui.obterFiltros();
   ui.exibirCarregando();
 
   try {
-    const pessoas = await pessoasApi.listar();
-    ui.renderizarTabela(pessoas, { aoEditar: iniciarEdicao, aoRemover: excluirPessoa });
+    let { itens, meta } = await funcionariosApi.listar({ ...filtros, pagina: paginaAtual });
+
+    // Excluir o último da última página deixa a página vazia: volta uma.
+    if (itens.length === 0 && meta.total > 0 && paginaAtual > meta.total_paginas) {
+      paginaAtual = meta.total_paginas;
+      ({ itens, meta } = await funcionariosApi.listar({ ...filtros, pagina: paginaAtual }));
+    }
+
+    if (numero !== ultimoCarregamento) {
+      return;
+    }
+
+    totalPaginas = meta.total_paginas;
+    ui.renderizarTabela(itens, meta, acoesDaTabela, { filtrando: ui.filtrando(filtros) });
   } catch (erro) {
-    ui.renderizarTabela([], { aoEditar: iniciarEdicao, aoRemover: excluirPessoa });
-    tratarErro(erro, 'Não foi possível carregar os cadastros.');
+    if (numero !== ultimoCarregamento) {
+      return;
+    }
+
+    ui.renderizarTabela([], { total: 0, pagina: 1, total_paginas: 1 }, acoesDaTabela, { filtrando: ui.filtrando(filtros) });
+    tratarErro(erro, 'Não foi possível carregar os funcionários.');
   }
 }
 
 async function iniciarEdicao(id) {
   try {
-    const pessoa = await pessoasApi.buscar(id);
-    ui.iniciarEdicao(pessoa);
-    ui.exibirMensagem(`Editando o cadastro de ${pessoa.nome}.`, 'info');
+    const funcionario = await funcionariosApi.buscar(id);
+    ui.iniciarEdicao(funcionario);
+    ui.exibirMensagem(`Editando o cadastro de ${funcionario.nome}.`, 'info');
   } catch (erro) {
     tratarErro(erro, 'Não foi possível carregar o cadastro.');
   }
@@ -64,7 +98,7 @@ async function salvar(evento) {
   }
 
   const dados = ui.obterDadosFormulario();
-  const erros = validarPessoa(dados);
+  const erros = validarFuncionario(dados);
 
   if (Object.keys(erros).length > 0) {
     ui.mostrarErros(erros);
@@ -80,22 +114,28 @@ async function salvar(evento) {
 
   try {
     if (id === null) {
-      await pessoasApi.criar(dados);
-      ui.exibirMensagem('Pessoa cadastrada com sucesso.', 'sucesso');
+      const criado = await funcionariosApi.criar(dados);
+      ui.exibirMensagem(`${criado.nome} foi cadastrado(a) com sucesso.`, 'sucesso');
     } else {
-      await pessoasApi.atualizar(id, dados);
+      await funcionariosApi.atualizar(id, dados);
       ui.exibirMensagem('Cadastro atualizado com sucesso.', 'sucesso');
     }
 
     ui.limparFormulario();
-    await carregarPessoas();
+    await carregarFuncionarios();
   } catch (erro) {
-    // Editando um cadastro que outra aba excluiu: sai do modo edição e
-    // atualiza a lista, em vez de deixar o formulário preso num id que não existe.
-    if (id !== null && erro instanceof ApiError && erro.status === 404) {
+    // Editando um cadastro que outra aba excluiu (404) ou desligou (409):
+    // sai do modo edição e atualiza a lista, em vez de deixar o formulário
+    // preso num cadastro que não pode mais ser salvo.
+    if (id !== null && erro instanceof ApiError && (erro.status === 404 || erro.code === 'funcionario_desligado')) {
       ui.limparFormulario();
-      await carregarPessoas();
-      ui.exibirMensagem('Este cadastro foi excluído e não pode mais ser editado.', 'erro');
+      await carregarFuncionarios();
+      ui.exibirMensagem(
+        erro.status === 404
+          ? 'Este cadastro foi excluído e não pode mais ser editado.'
+          : erro.message,
+        'erro',
+      );
       return;
     }
 
@@ -106,45 +146,113 @@ async function salvar(evento) {
   }
 }
 
-async function excluirPessoa(pessoa) {
-  if (removendo.has(pessoa.id)) {
+function abrirDesligamento(funcionario) {
+  if (emAndamento.has(funcionario.id)) {
     return;
   }
 
-  const confirmado = window.confirm(`Excluir o cadastro de "${pessoa.nome}"?`);
+  ui.abrirDesligamento(funcionario, (data) => confirmarDesligamento(funcionario, data));
+}
+
+async function confirmarDesligamento(funcionario, data) {
+  if (emAndamento.has(funcionario.id)) {
+    return;
+  }
+
+  const erro = validarDesligamento(data, funcionario.data_admissao);
+
+  if (erro.data_desligamento) {
+    ui.mostrarErroDesligamento(erro.data_desligamento);
+    return;
+  }
+
+  emAndamento.add(funcionario.id);
+  ui.definirDesligamentoEmAndamento(true);
+  ui.definirAcaoEmAndamento(funcionario.id, true);
+
+  try {
+    await funcionariosApi.desligar(funcionario.id, data);
+    ui.fecharDesligamento();
+
+    if (ui.obterIdEmEdicao() === funcionario.id) {
+      ui.limparFormulario();
+    }
+
+    ui.exibirMensagem(`${funcionario.nome} foi desligado(a). O cadastro fica no histórico.`, 'sucesso');
+    await carregarFuncionarios();
+  } catch (falha) {
+    if (falha instanceof ApiError && falha.fields.data_desligamento) {
+      ui.mostrarErroDesligamento(falha.fields.data_desligamento);
+    } else {
+      ui.fecharDesligamento();
+      tratarErro(falha, 'Não foi possível desligar o funcionário.');
+      await carregarFuncionarios();
+    }
+
+    ui.definirAcaoEmAndamento(funcionario.id, false);
+  } finally {
+    emAndamento.delete(funcionario.id);
+    ui.definirDesligamentoEmAndamento(false);
+  }
+}
+
+async function excluirFuncionario(funcionario) {
+  if (emAndamento.has(funcionario.id)) {
+    return;
+  }
+
+  const confirmado = window.confirm(
+    `Excluir o cadastro de "${funcionario.nome}"?\n\n`
+    + 'Use a exclusão só para um cadastro feito por engano. '
+    + 'Para quem saiu da empresa, use "Desligar", que mantém o histórico.',
+  );
 
   if (!confirmado) {
     return;
   }
 
-  removendo.add(pessoa.id);
-  ui.definirRemocaoEmAndamento(pessoa.id, true);
+  emAndamento.add(funcionario.id);
+  ui.definirAcaoEmAndamento(funcionario.id, true);
 
   try {
-    await pessoasApi.remover(pessoa.id);
+    await funcionariosApi.remover(funcionario.id);
 
-    if (ui.obterIdEmEdicao() === pessoa.id) {
+    if (ui.obterIdEmEdicao() === funcionario.id) {
       ui.limparFormulario();
     }
 
     ui.exibirMensagem('Cadastro excluído com sucesso.', 'sucesso');
-    await carregarPessoas();
+    await carregarFuncionarios();
   } catch (erro) {
     tratarErro(erro, 'Não foi possível excluir o cadastro.');
-    ui.definirRemocaoEmAndamento(pessoa.id, false);
+    ui.definirAcaoEmAndamento(funcionario.id, false);
   } finally {
-    removendo.delete(pessoa.id);
+    emAndamento.delete(funcionario.id);
   }
 }
 
 function iniciar() {
+  ui.limitarDatasAteHoje();
   ui.aoSubmeter(salvar);
   ui.aoCancelarEdicao(() => {
     ui.limparFormulario();
     ui.exibirMensagem('Edição cancelada.', 'info');
   });
   ui.configurarEventosDeFormulario();
-  carregarPessoas();
+  ui.configurarDesligamento();
+  ui.aoMudarFiltros(() => {
+    paginaAtual = 1;
+    carregarFuncionarios();
+  });
+  ui.aoMudarDePagina((passo) => {
+    const destino = paginaAtual + passo;
+
+    if (destino >= 1 && destino <= totalPaginas) {
+      paginaAtual = destino;
+      carregarFuncionarios();
+    }
+  });
+  carregarFuncionarios();
 }
 
 iniciar();

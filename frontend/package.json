@@ -1,9 +1,9 @@
 {
-  "name": "crud-pessoas-frontend",
+  "name": "gestao-funcionarios-frontend",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Frontend estático do CRUD de pessoas, sem dependências de runtime.",
+  "description": "Frontend estático da Gestão de Funcionários, sem dependências de runtime.",
   "scripts": {
     "test": "node tests/rodar.js",
     "test:bun": "bun tests/rodar.js"

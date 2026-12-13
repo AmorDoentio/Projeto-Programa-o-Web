@@ -1,4 +1,5 @@
 import { formatarCpf, somenteDigitos } from '../cpf.js';
+import { formatarTelefone, hojeIso, salarioParaApi, salarioParaCampo } from '../formatos.js';
 
 /**
  * Formulário de cadastro/edição: leitura dos campos, erros por campo
@@ -10,58 +11,73 @@ function elemento(seletor) {
   return document.querySelector(seletor);
 }
 
+const CAMPOS = [
+  'nome', 'cpf', 'rg', 'data_nascimento', 'email', 'telefone', 'data_admissao', 'salario', 'situacao',
+];
+
 function campos() {
-  return {
-    nome: elemento('#nome'),
-    cpf: elemento('#cpf'),
-    rg: elemento('#rg'),
-    nome_genitora: elemento('#nome_genitora'),
-  };
+  return Object.fromEntries(CAMPOS.map((nome) => [nome, elemento(`#${nome}`)]));
 }
 
 export function obterDadosFormulario() {
   const entradas = campos();
 
   // NFC antes de enviar: o mesmo nome digitado no macOS e no Windows chega
-  // igual à API.
+  // igual à API. O salário digitado como "4.500,50" vai como "4500.50".
   return {
     nome: entradas.nome.value.normalize('NFC'),
     cpf: entradas.cpf.value,
     rg: entradas.rg.value.normalize('NFC'),
-    nome_genitora: entradas.nome_genitora.value.normalize('NFC'),
+    data_nascimento: entradas.data_nascimento.value,
+    email: entradas.email.value.trim(),
+    telefone: entradas.telefone.value,
+    salario: salarioParaApi(entradas.salario.value),
+    data_admissao: entradas.data_admissao.value,
+    situacao: entradas.situacao.value,
   };
 }
 
 export function obterIdEmEdicao() {
-  const valor = elemento('#pessoa-id').value;
+  const valor = elemento('#funcionario-id').value;
 
   return valor === '' ? null : Number(valor);
 }
 
+/** O calendário do navegador não oferece datas futuras. */
+export function limitarDatasAteHoje(hoje = hojeIso()) {
+  elemento('#data_nascimento').max = hoje;
+  elemento('#data_admissao').max = hoje;
+}
+
 export function limparFormulario() {
-  elemento('#form-pessoa').reset();
-  elemento('#pessoa-id').value = '';
+  elemento('#form-funcionario').reset();
+  elemento('#funcionario-id').value = '';
   limparErros();
-  elemento('#titulo-formulario').textContent = 'Nova pessoa';
+  elemento('#titulo-formulario').textContent = 'Novo funcionário';
   elemento('#botao-salvar').textContent = 'Cadastrar';
   elemento('#botao-cancelar').hidden = true;
 }
 
-export function iniciarEdicao(pessoa) {
+export function iniciarEdicao(funcionario) {
   const entradas = campos();
 
-  elemento('#pessoa-id').value = String(pessoa.id);
-  entradas.nome.value = pessoa.nome;
-  entradas.cpf.value = formatarCpf(pessoa.cpf);
-  entradas.rg.value = pessoa.rg;
-  entradas.nome_genitora.value = pessoa.nome_genitora;
+  elemento('#funcionario-id').value = String(funcionario.id);
+  entradas.nome.value = funcionario.nome;
+  entradas.cpf.value = formatarCpf(funcionario.cpf);
+  entradas.rg.value = funcionario.rg;
+  entradas.data_nascimento.value = funcionario.data_nascimento;
+  entradas.email.value = funcionario.email;
+  entradas.telefone.value = formatarTelefone(funcionario.telefone);
+  entradas.data_admissao.value = funcionario.data_admissao;
+  entradas.salario.value = salarioParaCampo(funcionario.salario);
+  entradas.situacao.value = funcionario.situacao;
   limparErros();
 
-  elemento('#titulo-formulario').textContent = `Editar pessoa #${pessoa.id}`;
+  elemento('#titulo-formulario').textContent = `Editar funcionário #${funcionario.id}`;
   elemento('#botao-salvar').textContent = 'Salvar alterações';
   elemento('#botao-cancelar').hidden = false;
 
-  elemento('#form-pessoa').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  elemento('#form-funcionario').scrollIntoView({ behavior: 'smooth', block: 'start' });
   entradas.nome.focus({ preventScroll: true });
 }
 
@@ -102,7 +118,7 @@ export function limparErros() {
 }
 
 export function aoSubmeter(handler) {
-  elemento('#form-pessoa').addEventListener('submit', handler);
+  elemento('#form-funcionario').addEventListener('submit', handler);
 }
 
 /**
@@ -124,6 +140,7 @@ export function configurarEventosDeFormulario() {
   const entradas = campos();
 
   entradas.cpf.addEventListener('input', () => aplicarMascaraDeCpf(entradas.cpf));
+  entradas.telefone.addEventListener('input', () => aplicarMascaraDeTelefone(entradas.telefone));
 
   Object.entries(entradas).forEach(([nome, entrada]) => {
     entrada.addEventListener('input', () => limparErroCampo(nome));
@@ -139,9 +156,18 @@ export function configurarEventosDeFormulario() {
  * porque a máscara muda a quantidade de pontos mesmo com os mesmos dígitos.
  */
 export function aplicarMascaraDeCpf(entrada) {
+  aplicarMascara(entrada, formatarCpf);
+}
+
+/** Mesma técnica do CPF: "(31) 98765-4321", com o cursor no lugar. */
+export function aplicarMascaraDeTelefone(entrada) {
+  aplicarMascara(entrada, formatarTelefone);
+}
+
+function aplicarMascara(entrada, formatar) {
   const posicaoAnterior = entrada.selectionStart ?? entrada.value.length;
   const digitosAntesDoCursor = somenteDigitos(entrada.value.slice(0, posicaoAnterior)).length;
-  const formatado = formatarCpf(entrada.value);
+  const formatado = formatar(entrada.value);
 
   if (formatado === entrada.value) {
     return;
