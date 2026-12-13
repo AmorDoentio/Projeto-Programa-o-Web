@@ -16,7 +16,7 @@ use App\Service\DepartamentoService;
 /**
  * Departamentos e cargos: validação, nome único sem diferenciar maiúsculas,
  * exclusão bloqueada quando há vínculo e faixa salarial protegida.
- * Roda contra o SQLite em memória, porque as regras de vínculo dependem das
+ * Roda contra o MariaDB de teste, porque as regras de vínculo dependem das
  * contagens feitas no banco.
  */
 function testeCadastros(): int
@@ -88,7 +88,7 @@ function testeCadastros(): int
     $casos++;
 
     // --- serviço de departamentos
-    $pdo = bancoEmMemoria(false);
+    $pdo = bancoDeTeste(false);
     $departamentos = new DepartamentoService(new PdoDepartamentoRepository($pdo));
     $cargos = new CargoService(new PdoCargoRepository($pdo));
     $funcionarios = new PdoFuncionarioRepository($pdo);

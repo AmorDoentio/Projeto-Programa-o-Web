@@ -40,9 +40,11 @@ final class PdoAusenciaRepository implements AusenciaRepository
             $parametros['tipo'] = $filtro->tipo->value;
         }
 
+        // Com prepares reais no MariaDB, cada marcador nomeado aparece uma
+        // vez só na consulta: por isso :hoje e :hoje_fim.
         $porSituacao = [
             'agendada' => 'a.data_inicio > :hoje',
-            'em_andamento' => 'a.data_inicio <= :hoje AND a.data_fim >= :hoje',
+            'em_andamento' => 'a.data_inicio <= :hoje AND a.data_fim >= :hoje_fim',
             'concluida' => 'a.data_fim < :hoje',
             'atuais' => 'a.data_fim >= :hoje',
         ];
@@ -50,6 +52,10 @@ final class PdoAusenciaRepository implements AusenciaRepository
         if ($filtro->situacao !== null) {
             $condicoes[] = $porSituacao[$filtro->situacao];
             $parametros['hoje'] = $filtro->hoje;
+
+            if ($filtro->situacao === 'em_andamento') {
+                $parametros['hoje_fim'] = $filtro->hoje;
+            }
         }
 
         $where = $condicoes === [] ? '' : ' WHERE ' . implode(' AND ', $condicoes);
@@ -108,7 +114,7 @@ final class PdoAusenciaRepository implements AusenciaRepository
         $statement = $this->pdo->prepare(
             "UPDATE ausencias
                 SET tipo = :tipo, data_inicio = :inicio, data_fim = :fim, observacao = :observacao,
-                    atualizado_em = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+                    atualizado_em = CURRENT_TIMESTAMP
               WHERE id = :id",
         );
         $statement->execute([

@@ -17,7 +17,7 @@ use App\Service\AusenciaService;
 
 /**
  * Férias e afastamentos: formato (validador), regras que dependem do
- * funcionário (serviço contra o SQLite em memória), os gatilhos do banco e
+ * funcionário (serviço contra o MariaDB de teste), os gatilhos do banco e
  * a ligação com admissão e desligamento no FuncionarioService.
  * "Hoje" é 15/06/2025, como no resto da suíte.
  */
@@ -106,8 +106,8 @@ function testeAusencias(): int
     );
     $caso('Férias de 10/06/2025 a 20/06/2025', $ausencia->descricao(), 'descrição usada nas mensagens');
 
-    // --- serviço contra o SQLite
-    $pdo = bancoEmMemoria();
+    // --- serviço contra o MariaDB
+    $pdo = bancoDeTeste();
     $funcionarios = new PdoFuncionarioRepository($pdo);
     $repositorio = new PdoAusenciaRepository($pdo);
     $servico = new AusenciaService($repositorio, $funcionarios, $validador);

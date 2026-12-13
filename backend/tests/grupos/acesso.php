@@ -21,7 +21,7 @@ use App\Service\UsuarioService;
 /**
  * Login e perfis: regra de senha, quem vê o quê (Acesso e as visões do
  * presenter), sessão e tentativas (AuthService com relógio fixo) e o
- * cadastro de usuários (UsuarioService), contra o SQLite em memória.
+ * cadastro de usuários (UsuarioService), contra o MariaDB de teste.
  */
 function testeAcesso(): int
 {
@@ -109,7 +109,7 @@ function testeAcesso(): int
     $caso($chaves(Acesso::DIRETORIO), $chaves('qualquer'), 'visão desconhecida cai no diretório, nunca na completa');
 
     // --- filtro restrito
-    $pdo = bancoEmMemoria();
+    $pdo = bancoDeTeste();
     $funcionarios = new PdoFuncionarioRepository($pdo);
     $gil = $funcionarios->criar(funcionarioDeTeste(['nome' => 'Gil Souza']));
     $fabi = $funcionarios->criar(funcionarioDeTeste(['nome' => 'Fabi Lima', 'cpf' => '529.982.247-25', 'email' => 'fabi@empresa.com.br']));

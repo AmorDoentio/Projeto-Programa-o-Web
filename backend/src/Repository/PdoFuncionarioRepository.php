@@ -60,7 +60,7 @@ final class PdoFuncionarioRepository implements FuncionarioRepository
 
     public function buscarPorEmail(string $email): ?Funcionario
     {
-        // A coluna é COLLATE NOCASE: a comparação ignora maiúsculas.
+        // A coluna usa utf8mb4_unicode_ci: a comparação ignora maiúsculas.
         return $this->umPor('email = :valor', $email);
     }
 
@@ -98,7 +98,7 @@ final class PdoFuncionarioRepository implements FuncionarioRepository
                     data_admissao = :data_admissao,
                     situacao = :situacao,
                     data_desligamento = :data_desligamento,
-                    atualizado_em = strftime(\'%Y-%m-%dT%H:%M:%SZ\', \'now\')
+                    atualizado_em = CURRENT_TIMESTAMP
               WHERE id = :id',
         );
 
@@ -132,7 +132,7 @@ final class PdoFuncionarioRepository implements FuncionarioRepository
         }
 
         if ($filtro->buscaPorNome() !== '') {
-            $condicoes[] = "nome_busca LIKE :nome ESCAPE '\\'";
+            $condicoes[] = "nome_busca LIKE :nome ESCAPE '!'";
             $parametros['nome'] = '%' . $this->escaparLike($filtro->buscaPorNome()) . '%';
         } elseif ($filtro->buscaPorCpf() !== '') {
             $condicoes[] = 'cpf LIKE :cpf';
@@ -157,10 +157,14 @@ final class PdoFuncionarioRepository implements FuncionarioRepository
         return [$condicoes === [] ? '' : ' WHERE ' . implode(' AND ', $condicoes), $parametros];
     }
 
-    /** "%" e "_" digitados na busca são texto, não curingas do LIKE. */
+    /**
+     * "%" e "_" digitados na busca são texto, não curingas do LIKE. O escape
+     * é "!" (e não a barra invertida, que o MariaDB também trata dentro de
+     * textos) para a regra não depender do sql_mode.
+     */
     private function escaparLike(string $valor): string
     {
-        return strtr($valor, ['\\' => '\\\\', '%' => '\\%', '_' => '\\_']);
+        return strtr($valor, ['!' => '!!', '%' => '!%', '_' => '!_']);
     }
 
     private function umPor(string $condicao, int|string $valor): ?Funcionario

@@ -3,13 +3,14 @@
 declare(strict_types=1);
 
 /**
- * Suíte de unidade: nada de rede, nada de Apache, nada de banco em arquivo.
+ * Suíte de unidade e de integração com o banco: sem Apache e sem rede além
+ * do MariaDB de teste (as partes que tocam o banco usam uma base própria).
  *
  *   php backend/tests/unidade.php
  *   docker compose --profile testes run --rm unidade
  *
  * Cada grupo devolve quantos casos rodou; o contrato roda duas vezes, uma
- * contra o SQLite em memória e outra contra o dublê.
+ * contra o MariaDB de teste e outra contra o dublê.
  */
 
 require __DIR__ . '/assertivas.php';
@@ -22,13 +23,35 @@ foreach (glob(__DIR__ . '/grupos/*.php') ?: [] as $arquivo) {
 }
 
 /**
- * SQLite em memória com as mesmas migrações do container: contrato sem
- * arquivo. Já vem com dois departamentos e dois cargos (ids 1 e 2), porque
- * todo funcionário precisa de um de cada.
+ * Banco de teste no MariaDB, recriado do zero a cada chamada: todas as
+ * tabelas são apagadas e as migrações rodam de novo (os ids recomeçam em 1).
+ * Já vem com dois departamentos e dois cargos (ids 1 e 2), porque todo
+ * funcionário precisa de um de cada.
+ *
+ * Usa a base de DB_NAME (padrão "gestao_testes"). Por segurança, recusa
+ * apagar uma base cujo nome não tenha "test".
  */
-function bancoEmMemoria(bool $comCadastros = true): PDO
+function bancoDeTeste(bool $comCadastros = true): PDO
 {
-    $pdo = App\Database\Connection::create(':memory:');
+    static $pdo = null;
+
+    if ($pdo === null) {
+        $config = App\Config\Config::banco();
+        $config['banco'] = getenv('DB_NAME') ?: 'gestao_testes';
+
+        if (!str_contains($config['banco'], 'test')) {
+            throw new RuntimeException('A suíte apaga as tabelas: use uma base de teste (DB_NAME com "test"), não ' . $config['banco']);
+        }
+
+        $pdo = App\Database\Connection::aguardar(30, 1000, $config);
+    }
+
+    $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
+    foreach ($pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN) as $tabela) {
+        $pdo->exec('DROP TABLE `' . str_replace('`', '', (string) $tabela) . '`');
+    }
+    $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
+
     (new App\Database\Migrator($pdo, dirname(__DIR__) . '/database/migrations'))->migrar();
 
     if ($comCadastros) {
@@ -53,8 +76,8 @@ $testes = [
     'login e perfis' => 'testeAcesso',
     'dados de demonstração' => 'testeDemonstracao',
     'erros' => 'testeErros',
-    'contrato: SQLite' => static fn (): int
-        => contrato(new App\Repository\PdoFuncionarioRepository(bancoEmMemoria()), 'sqlite'),
+    'contrato: MariaDB' => static fn (): int
+        => contrato(new App\Repository\PdoFuncionarioRepository(bancoDeTeste()), 'mariadb'),
     'contrato: memória' => static fn (): int => contrato(new FuncionarioRepositoryEmMemoria(), 'memória'),
 ];
 

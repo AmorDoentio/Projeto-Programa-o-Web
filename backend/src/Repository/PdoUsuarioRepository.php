@@ -57,7 +57,7 @@ final class PdoUsuarioRepository implements UsuarioRepository
             "UPDATE usuarios
                 SET email = :email, senha_hash = :senha_hash, perfil = :perfil,
                     funcionario_id = :funcionario_id, ativo = :ativo,
-                    atualizado_em = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+                    atualizado_em = CURRENT_TIMESTAMP
               WHERE id = :id",
         );
         $statement->execute($this->parametros($usuario) + ['id' => $usuario->id]);

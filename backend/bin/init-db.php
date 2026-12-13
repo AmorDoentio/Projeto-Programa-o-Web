@@ -13,15 +13,8 @@ use App\Repository\PdoUsuarioRepository;
 
 require dirname(__DIR__) . '/src/autoload.php';
 
-$dbPath = Config::dbPath();
-$dbDir = dirname($dbPath);
-
-if (!is_dir($dbDir) && !mkdir($dbDir, 0775, true) && !is_dir($dbDir)) {
-    fwrite(STDERR, sprintf("[init-db] Não foi possível criar o diretório: %s%s", $dbDir, PHP_EOL));
-    exit(1);
-}
-
-$pdo = Connection::create($dbPath);
+// Na subida do Docker o MariaDB pode demorar alguns segundos a mais.
+$pdo = Connection::aguardar();
 $migrator = new Migrator($pdo, dirname(__DIR__) . '/database/migrations');
 
 foreach ($migrator->migrar() as $aplicada) {
@@ -72,4 +65,12 @@ if (Config::dadosDeDemonstracao() && $vazio) {
     }
 }
 
-fwrite(STDOUT, sprintf("[init-db] Banco pronto em %s (versão %d)%s", $dbPath, $migrator->versaoAtual(), PHP_EOL));
+$banco = Config::banco();
+fwrite(STDOUT, sprintf(
+    "[init-db] Banco pronto: MariaDB %s, base %s em %s (migração %d)%s",
+    $pdo->query('SELECT VERSION()')->fetchColumn(),
+    $banco['banco'],
+    $banco['host'],
+    $migrator->versaoAtual(),
+    PHP_EOL,
+));

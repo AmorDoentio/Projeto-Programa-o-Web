@@ -170,6 +170,6 @@ final class Bootstrap
     /** Uma conexão por requisição, aberta só quando alguém precisa dela. */
     private function pdo(): PDO
     {
-        return $this->pdo ??= Connection::create(Config::dbPath());
+        return $this->pdo ??= Connection::create();
     }
 }

@@ -42,9 +42,9 @@ final class Texto
     }
 
     /**
-     * Chave de busca: minúsculas e sem acentos ("José" → "jose"). O LIKE do
-     * SQLite só ignora a caixa de letras ASCII, então a comparação é feita
-     * sobre esta chave, guardada numa coluna própria.
+     * Chave de busca: minúsculas e sem acentos ("José" → "jose"). A busca
+     * compara sobre esta chave, guardada numa coluna própria, para não
+     * depender do collation do banco.
      */
     public static function chaveDeBusca(string $valor): string
     {

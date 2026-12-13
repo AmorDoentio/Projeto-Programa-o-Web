@@ -152,14 +152,14 @@ final class ErrorHandler
     /**
      * A restrição UNIQUE falando: o valor chegou duas vezes ao banco.
      * O serviço já barra o caso comum com 422; este ramo cobre a corrida
-     * entre a consulta e o INSERT. A mensagem do SQLite cita a coluna
-     * ("UNIQUE constraint failed: funcionarios.cpf").
+     * entre a consulta e o INSERT. A mensagem do MariaDB cita o nome do
+     * índice ("Duplicate entry '...' for key 'uq_funcionarios_cpf'").
      */
     private function isUniqueViolation(PDOException $exception, string $campo): bool
     {
         $mensagem = strtolower($exception->getMessage());
 
-        return preg_match('/\b' . preg_quote($campo, '/') . '\b/', $mensagem) === 1
+        return preg_match('/(?<![a-z])' . preg_quote($campo, '/') . '(?![a-z])/', $mensagem) === 1
             && (str_contains($mensagem, 'unique') || str_contains($mensagem, 'duplicate'));
     }
 

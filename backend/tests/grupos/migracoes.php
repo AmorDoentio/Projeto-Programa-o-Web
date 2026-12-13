@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-use App\Database\Connection;
 use App\Database\Migrator;
 
 /**
- * Migrações: aplicadas uma vez, em ordem, e um banco da versão anterior
- * (tabela "pessoas", user_version 0) chega à versão atual.
+ * Migrações no MariaDB: aplicadas uma vez, em ordem, registradas na tabela
+ * "migracoes"; e as regras que ficam no próprio banco (CHECK, chave
+ * estrangeira e gatilho contra ausências sobrepostas).
  */
 function testeMigracoes(): int
 {
@@ -15,69 +15,78 @@ function testeMigracoes(): int
     $diretorio = dirname(__DIR__, 2) . '/database/migrations';
     $total = count(glob($diretorio . '/*.sql') ?: []);
 
-    $pdo = Connection::create(':memory:');
+    // Banco vazio de verdade: bancoDeTeste já migra, então apaga tudo de novo.
+    $pdo = bancoDeTeste(false);
+    $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
+    foreach ($pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN) as $tabela) {
+        $pdo->exec('DROP TABLE `' . str_replace('`', '', (string) $tabela) . '`');
+    }
+    $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
+
     $migrator = new Migrator($pdo, $diretorio);
 
     afirmarIgual(0, $migrator->versaoAtual(), 'banco novo começa na versão 0');
     $casos++;
     afirmarIgual($total, count($migrator->migrar()), 'a primeira execução aplica todas as migrações');
     $casos++;
-    afirmarIgual($total, $migrator->versaoAtual(), 'e grava a versão no user_version');
+    afirmarIgual($total, $migrator->versaoAtual(), 'e registra a versão na tabela migracoes');
     $casos++;
     afirmarIgual([], $migrator->migrar(), 'a segunda execução não repete nada');
     $casos++;
 
-    // Banco da Fase 1: tabela pessoas com dados de teste, sem versão.
-    $antigo = Connection::create(':memory:');
-    $antigo->exec('CREATE TABLE pessoas (id INTEGER PRIMARY KEY, nome TEXT NOT NULL)');
-    $antigo->exec("INSERT INTO pessoas (nome) VALUES ('Teste')");
-    (new Migrator($antigo, $diretorio))->migrar();
-
-    $tabelas = $antigo->query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
-        ->fetchAll(PDO::FETCH_COLUMN);
-    afirmar('o banco antigo ganha a tabela funcionarios', in_array('funcionarios', $tabelas, true));
-    $casos++;
-    afirmar('e perde a tabela pessoas', !in_array('pessoas', $tabelas, true));
+    $tabelas = $pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
+    sort($tabelas);
+    afirmarIgual(
+        ['ausencias', 'cargos', 'departamentos', 'falhas_de_login', 'funcionarios', 'migracoes', 'sessoes', 'usuarios'],
+        $tabelas,
+        'todas as tabelas do sistema existem',
+    );
     $casos++;
 
-    // Banco da Fase 2: só a migração 001, com um funcionário já cadastrado.
-    $fase2 = Connection::create(':memory:');
-    $fase2->exec((string) file_get_contents($diretorio . '/001_funcionarios.sql'));
-    $fase2->exec('PRAGMA user_version = 1');
-    $fase2->exec(
-        "INSERT INTO funcionarios (nome, nome_busca, cpf, rg, data_nascimento, email, telefone, salario_centavos, data_admissao)
-         VALUES ('Ana', 'ana', '11144477735', 'X-1', '1990-01-01', 'ana@b.com', '31987654321', 350000, '2020-01-01'),
-                ('Bia', 'bia', '52998224725', 'X-2', '1991-01-01', 'bia@b.com', '31987654322', 720000, '2021-01-01')",
-    );
-    (new Migrator($fase2, $diretorio))->migrar();
+    $motores = $pdo->query(
+        "SELECT DISTINCT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()",
+    )->fetchAll(PDO::FETCH_COLUMN);
+    afirmarIgual(['InnoDB'], $motores, 'todas em InnoDB (chaves estrangeiras e transações)');
+    $casos++;
+
+    $gatilhos = $pdo->query('SHOW TRIGGERS')->fetchAll(PDO::FETCH_COLUMN);
+    sort($gatilhos);
     afirmarIgual(
-        [['Ana', 'Sem departamento', 'Sem cargo definido'], ['Bia', 'Sem departamento', 'Sem cargo definido']],
-        $fase2->query(
-            'SELECT f.nome, d.nome, c.nome FROM funcionarios f
-               JOIN departamentos d ON d.id = f.departamento_id
-               JOIN cargos c ON c.id = f.cargo_id ORDER BY f.id',
-        )->fetchAll(PDO::FETCH_NUM),
-        'a migração 002 leva os funcionários existentes para "Sem departamento" e "Sem cargo definido"',
+        ['ausencias_sem_sobreposicao_insert', 'ausencias_sem_sobreposicao_update'],
+        $gatilhos,
+        'os gatilhos contra ausências sobrepostas foram criados',
     );
     $casos++;
+
     afirmarIgual(
-        [350000, 720000],
-        array_map('intval', $fase2->query('SELECT salario_minimo_centavos, salario_maximo_centavos FROM cargos')->fetch(PDO::FETCH_NUM)),
-        'e a faixa do cargo provisório cobre os salários que já existiam',
+        ["CREATE TABLE a (x INT)", "CREATE TRIGGER t BEFORE INSERT ON a FOR EACH ROW BEGIN\n  SET NEW.x = 1;\nEND", 'SELECT 1'],
+        Migrator::comandos("-- comentário\nCREATE TABLE a (x INT);\n\nDELIMITER //\nCREATE TRIGGER t BEFORE INSERT ON a FOR EACH ROW BEGIN\n  SET NEW.x = 1;\nEND //\nDELIMITER ;\nSELECT 1;\n"),
+        'o separador de comandos respeita DELIMITER e ignora comentários',
     );
     $casos++;
+
     afirmarIgual(
         [0, 0],
         [
             (int) $pdo->query('SELECT COUNT(*) FROM departamentos')->fetchColumn(),
             (int) $pdo->query('SELECT COUNT(*) FROM cargos')->fetchColumn(),
         ],
-        'num banco novo a migração 002 não cria cadastros provisórios',
+        'as migrações não criam cadastros (os dados de demonstração vêm à parte)',
     );
     $casos++;
 
     $pdo->exec("INSERT INTO departamentos (nome) VALUES ('Financeiro')");
     $pdo->exec("INSERT INTO cargos (nome, salario_minimo_centavos, salario_maximo_centavos) VALUES ('Analista', 100, 1000000)");
+
+    $erro = capturar(static fn () => $pdo->exec("INSERT INTO departamentos (nome) VALUES ('FINANCEIRO')"));
+    afirmar('nome de departamento é único sem diferenciar maiúsculas', $erro instanceof PDOException);
+    $casos++;
+
+    $erro = capturar(static fn () => $pdo->exec(
+        "INSERT INTO cargos (nome, salario_minimo_centavos, salario_maximo_centavos) VALUES ('Estagiário', 5000, 100)",
+    ));
+    afirmar('o banco recusa faixa salarial invertida', $erro instanceof PDOException);
+    $casos++;
 
     // O CHECK do esquema: desligado sem data (ou ativo com data) é recusado no banco.
     $erro = capturar(static fn () => $pdo->exec(
@@ -105,8 +114,32 @@ function testeMigracoes(): int
         "INSERT INTO funcionarios (nome, nome_busca, cpf, rg, data_nascimento, email, telefone, departamento_id, cargo_id, salario_centavos, data_admissao)
          VALUES ('A', 'a', '11144477735', 'X-1', '1990-01-01', 'a@b.com', '31987654321', 1, 1, 100, '2020-01-01')",
     );
+    // O InnoDB gasta um id em cada INSERT recusado: o funcionário não é o 1.
+    $id = (int) $pdo->lastInsertId();
     $erro = capturar(static fn () => $pdo->exec('DELETE FROM departamentos WHERE id = 1'));
     afirmar('e apagar departamento com funcionário (ON DELETE RESTRICT)', $erro instanceof PDOException);
+    $casos++;
+
+    $pdo->exec("INSERT INTO ausencias (funcionario_id, tipo, data_inicio, data_fim) VALUES ($id, 'ferias', '2024-01-10', '2024-01-20')");
+    $erro = capturar(static fn () => $pdo->exec(
+        "INSERT INTO ausencias (funcionario_id, tipo, data_inicio, data_fim) VALUES ($id, 'outro', '2024-01-20', '2024-01-25')",
+    ));
+    afirmar(
+        'o gatilho recusa ausência sobreposta com SQLSTATE 23000 e a mensagem ausencia_sobreposta',
+        $erro instanceof PDOException && $erro->getCode() === '23000' && str_contains($erro->getMessage(), 'ausencia_sobreposta'),
+    );
+    $casos++;
+
+    $pdo->exec("INSERT INTO ausencias (funcionario_id, tipo, data_inicio, data_fim) VALUES ($id, 'outro', '2024-01-21', '2024-01-25')");
+    $segunda = (int) $pdo->lastInsertId();
+    $erro = capturar(static fn () => $pdo->exec("UPDATE ausencias SET data_inicio = '2024-01-15' WHERE id = $segunda"));
+    afirmar('e também na alteração', $erro instanceof PDOException && str_contains($erro->getMessage(), 'ausencia_sobreposta'));
+    $casos++;
+
+    $erro = capturar(static fn () => $pdo->exec(
+        "INSERT INTO ausencias (funcionario_id, tipo, data_inicio, data_fim) VALUES ($id, 'ferias', '2024-03-01', '2024-03-31')",
+    ));
+    afirmar('e o CHECK recusa férias de 31 dias', $erro instanceof PDOException);
     $casos++;
 
     return $casos;

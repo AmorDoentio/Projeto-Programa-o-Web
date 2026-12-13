@@ -13,7 +13,7 @@ use App\Domain\Senha;
  */
 function testeDemonstracao(): int
 {
-    $pdo = bancoEmMemoria(false);
+    $pdo = bancoDeTeste(false);
     $criados = DadosDeDemonstracao::noBanco($pdo)->carregar();
     afirmarIgual(
         ['departamentos' => 5, 'cargos' => 7, 'funcionarios' => 20, 'ausencias' => 12, 'usuarios' => 3],

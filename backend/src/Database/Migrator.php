@@ -6,16 +6,21 @@ namespace App\Database;
 
 use PDO;
 use RuntimeException;
-use Throwable;
 
 /**
  * Aplica as migrações de database/migrations em ordem.
  *
- * Cada arquivo começa com o número da migração (001_..., 002_...). O número da
- * última aplicada fica no PRAGMA user_version do próprio arquivo SQLite, então
- * subir o container de novo não repete nada, e um banco antigo recebe só as
- * migrações que faltam. Cada migração roda numa transação: se falhar no meio,
- * o banco fica como estava.
+ * Cada arquivo começa com o número da migração (001_..., 002_...). Cada uma
+ * aplicada fica registrada na tabela "migracoes", então subir o container de
+ * novo não repete nada, e um banco antigo recebe só as que faltam.
+ *
+ * No MariaDB, CREATE TABLE confirma a transação sozinho (commit implícito),
+ * então uma migração não pode ser desfeita pela metade: por isso cada arquivo
+ * é pequeno, e o registro só é gravado depois do último comando dele.
+ *
+ * Os comandos são separados por ";" no fim da linha. Para gatilhos (que têm
+ * ";" por dentro), o arquivo usa "DELIMITER //" como no cliente de linha de
+ * comando do MariaDB.
  */
 final class Migrator
 {
@@ -30,6 +35,14 @@ final class Migrator
      */
     public function migrar(): array
     {
+        $this->pdo->exec(
+            'CREATE TABLE IF NOT EXISTS migracoes (
+                numero     INT          NOT NULL PRIMARY KEY,
+                arquivo    VARCHAR(255) NOT NULL,
+                aplicada_em DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP
+            ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci',
+        );
+
         $atual = $this->versaoAtual();
         $aplicadas = [];
 
@@ -44,18 +57,12 @@ final class Migrator
                 throw new RuntimeException('Não foi possível ler a migração ' . $arquivo);
             }
 
-            $this->pdo->beginTransaction();
-
-            try {
-                $this->pdo->exec($sql);
-                $this->pdo->exec('PRAGMA user_version = ' . $numero);
-                $this->pdo->commit();
-            } catch (Throwable $erro) {
-                $this->pdo->rollBack();
-
-                throw $erro;
+            foreach (self::comandos($sql) as $comando) {
+                $this->pdo->exec($comando);
             }
 
+            $this->pdo->prepare('INSERT INTO migracoes (numero, arquivo) VALUES (:numero, :arquivo)')
+                ->execute(['numero' => $numero, 'arquivo' => basename($arquivo)]);
             $aplicadas[] = basename($arquivo);
         }
 
@@ -64,7 +71,61 @@ final class Migrator
 
     public function versaoAtual(): int
     {
-        return (int) $this->pdo->query('PRAGMA user_version')->fetchColumn();
+        $existe = $this->pdo->query("SHOW TABLES LIKE 'migracoes'")->fetchColumn();
+
+        if ($existe === false) {
+            return 0;
+        }
+
+        return (int) $this->pdo->query('SELECT COALESCE(MAX(numero), 0) FROM migracoes')->fetchColumn();
+    }
+
+    /**
+     * Separa um arquivo SQL em comandos, respeitando "DELIMITER xx" e
+     * ignorando comentários de linha ("-- ...").
+     *
+     * @return string[]
+     */
+    public static function comandos(string $sql): array
+    {
+        $comandos = [];
+        $delimitador = ';';
+        $atual = '';
+
+        foreach (preg_split('/\R/', $sql) ?: [] as $linha) {
+            $aparada = trim($linha);
+
+            if (preg_match('/^DELIMITER\s+(\S+)$/i', $aparada, $partes) === 1) {
+                $delimitador = $partes[1];
+                continue;
+            }
+
+            if ($aparada === '' || str_starts_with($aparada, '--')) {
+                if ($atual !== '') {
+                    $atual .= "\n";
+                }
+
+                continue;
+            }
+
+            $atual .= $linha . "\n";
+
+            if (str_ends_with($aparada, $delimitador)) {
+                $comando = trim(substr(rtrim($atual), 0, -strlen($delimitador)));
+
+                if ($comando !== '') {
+                    $comandos[] = $comando;
+                }
+
+                $atual = '';
+            }
+        }
+
+        if (trim($atual) !== '') {
+            throw new RuntimeException('Comando SQL sem delimitador no fim do arquivo.');
+        }
+
+        return $comandos;
     }
 
     /**

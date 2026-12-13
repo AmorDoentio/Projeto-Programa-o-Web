@@ -1,12 +1,39 @@
 name: gestao-funcionarios
 
+# Credenciais do banco: valores de desenvolvimento, só para a avaliação local.
+# Em outro ambiente, defina DB_SENHA e DB_SENHA_ROOT (por exemplo num .env).
+x-banco: &banco
+  DB_HOST: db
+  DB_PORT: "3306"
+  DB_NAME: gestao_funcionarios
+  DB_USER: gestao
+  DB_PASSWORD: ${DB_SENHA:-gestao123}
+
 services:
+  db:
+    image: mariadb:11.4
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: gestao_funcionarios
+      MARIADB_USER: gestao
+      MARIADB_PASSWORD: ${DB_SENHA:-gestao123}
+      MARIADB_ROOT_PASSWORD: ${DB_SENHA_ROOT:-raiz12345}
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
   backend:
     build:
       context: ./backend
     restart: unless-stopped
     environment:
-      DB_PATH: /var/lib/gestao-funcionarios/funcionarios.sqlite
+      <<: *banco
       CORS_ALLOWED_ORIGINS: "http://localhost:8080,http://127.0.0.1:8080"
       # Primeiro acesso do RH, criado só quando o banco ainda não tem usuários.
       # Troque a senha na tela depois de entrar.
@@ -17,8 +44,9 @@ services:
       DADOS_DEMO: ${DADOS_DEMO:-1}
     ports:
       - "8081:80"
-    volumes:
-      - backend-data:/var/lib/gestao-funcionarios
+    depends_on:
+      db:
+        condition: service_healthy
     healthcheck:
       test:
         - CMD
@@ -28,7 +56,7 @@ services:
       interval: 10s
       timeout: 3s
       retries: 5
-      start_period: 5s
+      start_period: 10s
 
   frontend:
     build:
@@ -46,23 +74,49 @@ services:
       retries: 5
 
   # Suítes automatizadas: `docker compose --profile testes run --rm unidade`
-  # (unidade + contrato, sem rede) e `... run --rm testes` (HTTP no container).
+  # (unidade + contrato + integração com o banco) e `... run --rm testes`
+  # (HTTP no container).
   #
-  # A suíte HTTP roda contra um backend só dela, com o banco em memória
-  # (tmpfs): ela desliga funcionários, e desligado é histórico que não pode
-  # ser apagado. Assim o banco de demonstração nunca recebe dados de teste.
+  # Os testes usam um MariaDB só deles, com os dados em memória (tmpfs): a
+  # suíte HTTP desliga funcionários, e desligado é histórico que não pode ser
+  # apagado. Assim o banco de demonstração nunca recebe dados de teste.
+  db-testes:
+    image: mariadb:11.4
+    profiles: ["testes"]
+    environment:
+      MARIADB_DATABASE: gestao_testes
+      MARIADB_USER: gestao
+      MARIADB_PASSWORD: gestao123
+      MARIADB_ROOT_PASSWORD: raiz12345
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    # A base da suíte HTTP; a de unidade (gestao_testes) o próprio MariaDB cria.
+    volumes:
+      - ./backend/docker/testes-db.sql:/docker-entrypoint-initdb.d/testes-db.sql:ro
+    tmpfs:
+      - /var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
   backend-testes:
     build:
       context: ./backend
     profiles: ["testes"]
     environment:
-      DB_PATH: /var/lib/gestao-funcionarios/testes.sqlite
+      DB_HOST: db-testes
+      DB_NAME: gestao_testes_http
+      DB_USER: gestao
+      DB_PASSWORD: gestao123
       CORS_ALLOWED_ORIGINS: "http://localhost:8080,http://127.0.0.1:8080"
       ADMIN_EMAIL: admin@empresa.com.br
       ADMIN_SENHA: Admin1234
       DADOS_DEMO: "0"
-    tmpfs:
-      - /var/lib/gestao-funcionarios
+    depends_on:
+      db-testes:
+        condition: service_healthy
     healthcheck:
       test:
         - CMD
@@ -74,9 +128,20 @@ services:
       retries: 10
       start_period: 5s
 
+  # Mesma imagem do backend (já tem o driver pdo_mysql), sem subir o Apache.
   unidade:
-    image: php:8.3-cli
+    build:
+      context: ./backend
     profiles: ["testes"]
+    entrypoint: []
+    environment:
+      DB_HOST: db-testes
+      DB_NAME: gestao_testes
+      DB_USER: gestao
+      DB_PASSWORD: gestao123
+    depends_on:
+      db-testes:
+        condition: service_healthy
     volumes:
       - ./backend:/app:ro
     command: php -d date.timezone=America/Sao_Paulo /app/tests/unidade.php
@@ -107,5 +172,4 @@ services:
     command: node tests/rodar.js
 
 volumes:
-  backend-data:
-
+  db-data:

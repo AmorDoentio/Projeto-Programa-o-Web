@@ -19,7 +19,7 @@ final class PdoCargoRepository implements CargoRepository
     {
         return array_map(
             [$this, 'hidratar'],
-            $this->pdo->query('SELECT ' . self::COLUNAS . ' FROM cargos ORDER BY nome COLLATE NOCASE, id')->fetchAll(),
+            $this->pdo->query('SELECT ' . self::COLUNAS . ' FROM cargos ORDER BY nome, id')->fetchAll(),
         );
     }
 
@@ -47,7 +47,7 @@ final class PdoCargoRepository implements CargoRepository
         $statement = $this->pdo->prepare(
             "UPDATE cargos
                 SET nome = :nome, salario_minimo_centavos = :minimo, salario_maximo_centavos = :maximo,
-                    atualizado_em = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+                    atualizado_em = CURRENT_TIMESTAMP
               WHERE id = :id",
         );
         $statement->execute($this->parametros($cargo) + ['id' => $cargo->id]);

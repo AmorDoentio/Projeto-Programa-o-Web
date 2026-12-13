@@ -15,7 +15,7 @@ use App\Repository\Pagina;
  *
  * Vive junto dos testes porque é um dublê, e existe para provar que as
  * promessas da interface não dependem do banco (LSP). O que copiamos do
- * SQLite é o que a interface e o esquema já prometem: a ordem por nome sem
+ * MariaDB é o que a interface e o esquema já prometem: a ordem por nome sem
  * acento nem maiúscula (id como desempate), a busca por nome ou CPF, e CPF e
  * e-mail únicos. Sem isso o dublê seria mais permissivo que o original, e um
  * dublê permissivo esconde falha em vez de revelar.
@@ -158,7 +158,7 @@ final class FuncionarioRepositoryEmMemoria implements FuncionarioRepository
 /**
  * Dublês mínimos de departamentos e cargos para os testes do serviço de
  * funcionários: o que ele usa é buscar() e todos(). As regras de exclusão e de
- * faixa são testadas contra o SQLite (grupos/cadastros.php).
+ * faixa são testadas contra o MariaDB (grupos/cadastros.php).
  */
 final class DepartamentoRepositoryEmMemoria implements App\Repository\DepartamentoRepository
 {
@@ -290,7 +290,7 @@ final class CargoRepositoryEmMemoria implements App\Repository\CargoRepository
 /**
  * Dublê mínimo de AusenciaRepository para o teste do FuncionarioService:
  * guarda as ausências num array, sem regra nenhuma (as regras são do serviço
- * e do banco, testadas em grupos/ausencias.php contra o SQLite).
+ * e do banco, testadas em grupos/ausencias.php contra o MariaDB).
  */
 final class AusenciaRepositoryEmMemoria implements App\Repository\AusenciaRepository
 {

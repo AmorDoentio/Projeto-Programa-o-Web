@@ -17,7 +17,7 @@ final class PdoDepartamentoRepository implements DepartamentoRepository
     {
         return array_map(
             [$this, 'hidratar'],
-            $this->pdo->query('SELECT id, nome, descricao FROM departamentos ORDER BY nome COLLATE NOCASE, id')->fetchAll(),
+            $this->pdo->query('SELECT id, nome, descricao FROM departamentos ORDER BY nome, id')->fetchAll(),
         );
     }
 
@@ -44,7 +44,7 @@ final class PdoDepartamentoRepository implements DepartamentoRepository
         $statement = $this->pdo->prepare(
             "UPDATE departamentos
                 SET nome = :nome, descricao = :descricao,
-                    atualizado_em = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+                    atualizado_em = CURRENT_TIMESTAMP
               WHERE id = :id",
         );
         $statement->execute(['nome' => $departamento->nome, 'descricao' => $departamento->descricao, 'id' => $departamento->id]);

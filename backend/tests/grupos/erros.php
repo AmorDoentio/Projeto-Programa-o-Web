@@ -60,7 +60,7 @@ function testeErros(): int
     $conflito = null;
 
     try {
-        $repositorio = new PdoFuncionarioRepository(bancoEmMemoria());
+        $repositorio = new PdoFuncionarioRepository(bancoDeTeste());
         $repositorio->criar(funcionarioDeTeste());
         $repositorio->criar(funcionarioDeTeste(['email' => 'outra@empresa.com.br']));
         afirmar('o UNIQUE do schema deveria recusar o CPF repetido', false);
@@ -113,7 +113,7 @@ function testeErros(): int
     $emailConflito = null;
 
     try {
-        $repositorio = new PdoFuncionarioRepository(bancoEmMemoria());
+        $repositorio = new PdoFuncionarioRepository(bancoDeTeste());
         $repositorio->criar(funcionarioDeTeste());
         $repositorio->criar(funcionarioDeTeste(['cpf' => '52998224725', 'email' => 'Maria@Empresa.com.br']));
         afirmar('o UNIQUE do schema deveria recusar o e-mail repetido', false);

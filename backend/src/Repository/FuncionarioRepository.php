@@ -8,7 +8,7 @@ use App\Domain\Funcionario;
 
 /**
  * Contrato de persistência. O serviço depende desta abstração,
- * permitindo trocar SQLite por MySQL sem alterar as regras de negócio.
+ * permitindo trocar de banco (SQLite, MariaDB, MySQL) sem alterar as regras de negócio.
  */
 interface FuncionarioRepository
 {

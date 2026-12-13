@@ -1,9 +1,9 @@
 FROM php:8.3-apache
 
-# mod_rewrite permite que o .htaccess encaminhe todas as rotas para public/index.php.
-RUN a2enmod rewrite \
-    && mkdir -p /var/lib/gestao-funcionarios \
-    && chown -R www-data:www-data /var/lib/gestao-funcionarios
+# pdo_mysql: driver do MariaDB. mod_rewrite: o .htaccess encaminha todas as
+# rotas para public/index.php.
+RUN docker-php-ext-install pdo_mysql \
+    && a2enmod rewrite
 
 COPY docker/apache-vhost.conf /etc/apache2/sites-available/000-default.conf
 COPY docker/php.ini /usr/local/etc/php/conf.d/app.ini
@@ -13,6 +13,7 @@ RUN chmod +x /usr/local/bin/app-entrypoint.sh
 WORKDIR /var/www/html
 COPY . /var/www/html
 
-# O entrypoint inicializa o banco e depois entrega o processo ao Apache.
+# O entrypoint espera o MariaDB, aplica as migrações e depois entrega o
+# processo ao Apache.
 ENTRYPOINT ["/usr/local/bin/app-entrypoint.sh"]
 CMD ["apache2-foreground"]

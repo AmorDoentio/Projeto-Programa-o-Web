@@ -4,14 +4,15 @@ Sistema web de RH para cadastrar, consultar e desligar funcionários, organizado
 cargos, com o registro de férias e afastamentos. Trabalho da disciplina de
 Programação Web.
 
-**Sem frameworks.** Apenas Apache, PHP 8.3, JavaScript (módulos ES nativos), HTML, CSS, SQLite e Docker.
+**Sem frameworks.** Apenas Apache, PHP 8.3, JavaScript (módulos ES nativos), HTML, CSS, MariaDB e Docker.
 Nada de Laravel, React, Composer ou `npm install`.
 
 > Estado atual: **concluído (8 de 8 fases)**. Os defeitos do projeto original foram corrigidos (Fase 1), o cadastro
 > genérico de pessoas virou o cadastro de funcionários (Fase 2), entraram departamentos e cargos com
 > faixa salarial (Fase 3), o registro de férias e afastamentos (Fase 4), o login com perfis de acesso
 > (Fase 5), o novo visual com menu lateral e painel (Fase 6) e os dados de demonstração com um acesso
-> de cada perfil (Fase 7), com verificação final (Fase 8). Ver [Roteiro](#9-roteiro).
+> de cada perfil (Fase 7), com verificação final (Fase 8). Depois, o banco passou de SQLite para
+> MariaDB, com as mesmas tabelas, regras e dados de demonstração. Ver [Roteiro](#9-roteiro).
 
 ---
 
@@ -84,7 +85,7 @@ docker compose logs -f backend
 | ------------- | ------------------------------------------ | ----------------------------------------- |
 | Frontend      | Apache `httpd:2.4-alpine` + HTML/CSS/JS    | http://localhost:8080                     |
 | API           | Apache + PHP 8.3 (`php:8.3-apache`)        | http://localhost:8080/api (pelo proxy) e http://localhost:8081 |
-| Banco         | SQLite via PDO, no volume `backend-data`   | interno ao backend                        |
+| Banco         | MariaDB 11.4 (`mariadb:11.4`) via PDO, no volume `db-data` | interno (serviço `db`, porta 3306 não publicada) |
 
 O navegador fala só com o frontend: o Apache do frontend encaminha `/api/*` para o container da API
 (`frontend/docker/app.conf`). Por isso o sistema funciona em qualquer endereço ou porta e não depende
@@ -328,30 +329,43 @@ api -X POST http://localhost:8080/api/funcionarios/1/desligamento \
 
 ## 4. Banco de dados
 
-SQLite, acessado só com **PDO e prepared statements**. O esquema evolui por **migrações** numeradas em
-`backend/database/migrations/` (`001_funcionarios.sql`, ...). Na subida do container,
-`bin/init-db.php` aplica as que faltam e guarda a versão no `PRAGMA user_version` do próprio arquivo.
-Cada migração roda numa transação.
+**MariaDB 11.4** (compatível com MySQL), num container próprio (`db`) com os dados no volume
+`db-data`. A API acessa o banco só com **PDO e prepared statements reais** (`pdo_mysql`, sem emulação).
+As tabelas usam InnoDB e `utf8mb4_unicode_ci`. A conexão vem das variáveis `DB_HOST`, `DB_PORT`,
+`DB_NAME`, `DB_USER` e `DB_PASSWORD` (já definidas no `docker-compose.yml`) e liga o modo estrito do SQL.
+
+O esquema é criado por **migrações** numeradas em `backend/database/migrations/`. Na subida do
+container, `bin/init-db.php` espera o MariaDB aceitar conexões (até 30 s), aplica as migrações que
+faltam e registra cada uma na tabela `migracoes`, então subir de novo não repete nada.
+
+| Migração                      | Tabelas                                   |
+| ----------------------------- | ----------------------------------------- |
+| `001_departamentos_cargos.sql` | `departamentos`, `cargos`                |
+| `002_funcionarios.sql`        | `funcionarios`                            |
+| `003_ausencias.sql`           | `ausencias` + 2 gatilhos                  |
+| `004_usuarios.sql`            | `usuarios`, `sessoes`, `falhas_de_login`  |
 
 Além da validação na API, o banco garante: CPF e e-mail únicos, salário maior que zero, situação válida,
 desligado sempre com data de desligamento (e só desligado), e desligamento não anterior à admissão.
 
-A migração 001 remove a tabela `pessoas` do projeto original, que só tinha dados de teste e não tem os
-campos obrigatórios de um funcionário.
+`departamentos` e `cargos` têm nome único (sem diferenciar maiúsculas nem acentos, pelo collation) e
+faixa com máximo ≥ mínimo > 0. O funcionário tem `departamento_id` e `cargo_id` obrigatórios, com chave
+estrangeira `ON DELETE RESTRICT`.
 
-A migração 002 cria `departamentos` e `cargos` (nome único sem diferenciar maiúsculas; faixa com
-máximo ≥ mínimo > 0) e torna `departamento_id` e `cargo_id` obrigatórios no funcionário, com chave
-estrangeira `ON DELETE RESTRICT` (a conexão liga `PRAGMA foreign_keys`). Se o banco já tinha
-funcionários da Fase 2, eles vão para "Sem departamento" e "Sem cargo definido", cuja faixa cobre os
-salários existentes; num banco novo nada disso é criado.
+`ausencias` é ligada ao funcionário com `ON DELETE CASCADE` (só um cadastro feito por engano pode ser
+excluído, e leva as ausências junto; desligado não pode ser excluído). O banco repete as regras
+essenciais: fim não anterior ao início, férias de no máximo 30 dias (`CHECK`) e **dois gatilhos**
+(`BEFORE INSERT` e `BEFORE UPDATE`) que recusam períodos sobrepostos do mesmo funcionário com
+`SIGNAL SQLSTATE '23000'`, inclusive em dois pedidos simultâneos.
 
-A migração 003 cria `ausencias`, ligada ao funcionário com `ON DELETE CASCADE` (só um cadastro feito por
-engano pode ser excluído, e leva as ausências junto; desligado não pode ser excluído). O banco repete as
-regras essenciais: fim não anterior ao início, férias de no máximo 30 dias (`CHECK`) e **dois gatilhos**
-que recusam períodos sobrepostos do mesmo funcionário, inclusive em dois pedidos simultâneos.
+`usuarios` (e-mail único, perfil, funcionário ligado, ativo), `sessoes` (só o hash do token, com
+validade) e `falhas_de_login` (para o bloqueio depois de 5 tentativas).
 
-A migração 004 cria `usuarios` (e-mail único, perfil, funcionário ligado, ativo), `sessoes` (só o hash
-do token, com validade) e `falhas_de_login` (para o bloqueio depois de 5 tentativas).
+Para abrir o banco no terminal:
+
+```bash
+docker compose exec db mariadb -ugestao -pgestao123 gestao_funcionarios
+```
 
 **Dados de demonstração** (`src/Database/DadosDeDemonstracao.php`): carregados por `bin/init-db.php`
 quando `DADOS_DEMO=1` e o banco não tem departamentos nem funcionários, numa única transação. Passam
@@ -368,8 +382,8 @@ dígitos verificadores calculados, só para passar na validação.
 ├── docker-compose.yml          # aplicação + perfil "testes"
 ├── backend/
 │   ├── bin/init-db.php         # migrações, administrador inicial e dados de demonstração na subida
-│   ├── database/migrations/    # 001_funcionarios, 002_departamentos_cargos, 003_ausencias, 004_usuarios
-│   ├── docker/                 # vhost do Apache, php.ini, entrypoint
+│   ├── database/migrations/    # 001_departamentos_cargos, 002_funcionarios, 003_ausencias, 004_usuarios (MariaDB)
+│   ├── docker/                 # vhost do Apache, php.ini, entrypoint, base extra dos testes
 │   ├── public/index.php        # único ponto de entrada da API
 │   ├── src/
 │   │   ├── Bootstrap.php       # monta as dependências (composition root)
@@ -404,28 +418,31 @@ dígitos verificadores calculados, só para passar na validação.
 ## 6. Testes
 
 ```bash
-docker compose --profile testes run --rm unidade           # backend: unidade, contrato e migrações
+docker compose --profile testes run --rm unidade           # backend: unidade, contrato, migrações e banco
 docker compose --profile testes run --rm testes            # backend: API HTTP num container só de teste
 docker compose --profile testes run --rm frontend-testes   # frontend: validação, formatos, cliente HTTP
 ./scripts/smoke-test.sh                                    # com a aplicação no ar
 ```
 
-Ou direto na máquina, com `php` e `node`:
+Ou direto na máquina, com `php` (com `pdo_mysql`), `node` e um MariaDB numa base de teste (a suíte
+de unidade apaga e recria as tabelas, por isso recusa uma base sem "test" no nome):
 
 ```bash
-php backend/tests/unidade.php
+DB_HOST=127.0.0.1 DB_USER=gestao DB_PASSWORD=gestao123 DB_NAME=gestao_testes php backend/tests/unidade.php
 APP_URL=http://localhost:8081 php backend/tests/rodar.php
 cd frontend && node tests/rodar.js
 ```
 
 | Suíte            | Casos | O que cobre |
 | ---------------- | ----: | ----------- |
-| Unidade (PHP)    | 372   | CPF, validação de cada campo, serviço, filtros, migrações (incluindo a 002 sobre um banco da Fase 2), departamentos e cargos (nome único, faixa, exclusão bloqueada), férias e afastamentos (limites, admissão, sobreposição, gatilhos do banco, desligado), login e perfis (senha, sessão, bloqueio por tentativas, visões por perfil, usuários), dados de demonstração, erros e o contrato do repositório rodado no SQLite e num dublê em memória |
+| Unidade (PHP)    | 377   | CPF, validação de cada campo, serviço, filtros, migrações e regras do banco (tabelas, InnoDB, `CHECK`, chaves estrangeiras, gatilhos), departamentos e cargos (nome único, faixa, exclusão bloqueada), férias e afastamentos (limites, admissão, sobreposição, gatilhos do banco, desligado), login e perfis (senha, sessão, bloqueio por tentativas, visões por perfil, usuários), dados de demonstração, erros e o contrato do repositório rodado no MariaDB e num dublê em memória |
 | HTTP (PHP)       | 147   | CRUD, duplicados, busca/filtros/paginação, desligamento e 409, departamentos e cargos (faixa, em uso), férias e afastamentos (regras, filtros, desligamento), login, cookie, 401/403/429, o que cada perfil recebe e o painel de cada perfil, protocolo (404, 405, 415, CORS, HEAD, OPTIONS, Location atrás do proxy) |
 | Frontend (Node)  | 267   | as mesmas regras de validação do backend (inclusive a faixa do cargo, as das ausências e a de senha), máscaras, formatos, cliente HTTP (cookie e aviso de sessão perdida), menu, telas, indicadores do painel e o que cada perfil vê |
 
-A suíte HTTP roda contra o serviço `backend-testes`, com banco em memória, porque ela desliga
-funcionários, e desligado não pode ser apagado. O banco de demonstração nunca recebe dados de teste.
+Os testes usam um MariaDB só deles (`db-testes`, com os dados em memória, `tmpfs`): a suíte de unidade
+usa a base `gestao_testes` e a HTTP roda contra o serviço `backend-testes`, na base
+`gestao_testes_http`, porque ela desliga funcionários, e desligado não pode ser apagado. O banco de
+demonstração nunca recebe dados de teste. Para limpar depois: `docker compose --profile testes down -v`.
 
 ---
 
@@ -443,8 +460,11 @@ funcionários, e desligado não pode ser apagado. O banco de demonstração nunc
   a faixa. Desligados não prendem a faixa, porque o salário deles é histórico.
 - **Dinheiro em centavos inteiros** no banco; o salário digitado como texto vira centavos sem passar
   por ponto flutuante.
-- **Busca sem acento**: uma coluna `nome_busca` guarda o nome em minúsculas e sem acentos, porque o
-  `LIKE` do SQLite só ignora a caixa de letras ASCII.
+- **Busca sem acento**: uma coluna `nome_busca` guarda o nome em minúsculas e sem acentos, então a
+  busca não depende do collation do banco (o `%` e o `_` digitados são escapados no `LIKE`).
+- **MariaDB em vez de SQLite** (mudança pedida depois da Fase 8): banco em servidor próprio, com
+  usuário e senha, chaves estrangeiras e `CHECK` sempre ativos e gatilhos com `SIGNAL`. As camadas não
+  mudaram: só os repositórios PDO, a conexão e as migrações foram adaptados.
 - **"Hoje" injetável** no validador (PHP e JS), para que as regras de data sejam testáveis.
 - **`textContent` em vez de `innerHTML`** ao montar a tabela: evita XSS.
 - **Permissão decidida na API, não na tela**: o salário e os documentos nem saem do servidor para
@@ -464,6 +484,8 @@ funcionários, e desligado não pode ser apagado. O banco de demonstração nunc
 - As senhas de demonstração estão neste README: servem para avaliar o sistema, não para produção.
   Com `DADOS_DEMO=0`, cadastre um departamento e um cargo antes do primeiro funcionário.
 - Use apenas dados fictícios (LGPD).
+- A senha do banco (`gestao123`) é de desenvolvimento: fora da avaliação, defina `DB_SENHA` e
+  `DB_SENHA_ROOT` (por exemplo num `.env`) antes de subir.
 - O "hoje" do sistema segue o fuso de São Paulo (`date.timezone` em `backend/docker/php.ini`).
 
 ---
@@ -474,7 +496,7 @@ Feita sobre o código deste repositório:
 
 | Item                                                     | Resultado |
 | -------------------------------------------------------- | --------- |
-| `docker compose up --build` num ambiente limpo           | sobe, carrega a demonstração e fica `healthy` |
+| `docker compose up --build` num ambiente limpo           | sobe o MariaDB, cria as tabelas, carrega a demonstração e fica `healthy` |
 | Reiniciar com `docker compose down` + `up`               | o banco continua, sem duplicar a demonstração |
 | Suítes no Docker (`unidade`, `testes`, `frontend-testes`) | todas passam |
 | Teste de fumaça (`scripts/smoke-test.sh`)                | passa |
@@ -499,3 +521,4 @@ Feita sobre o código deste repositório:
 | 6    | Novo visual: menu lateral, painel e telas responsivas                    | concluída  |
 | 7    | Docker final, funcionários fictícios carregados automaticamente, README  | concluída  |
 | 8    | Verificação final                                                        | concluída  |
+| +    | Banco migrado de SQLite para MariaDB, com os mesmos dados de demonstração | concluída  |

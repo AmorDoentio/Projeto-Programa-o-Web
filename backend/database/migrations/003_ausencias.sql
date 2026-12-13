@@ -6,53 +6,66 @@
 -- nenhum caminho grave um período impossível:
 --   - fim não anterior ao início;
 --   - férias de no máximo 30 dias;
---   - dois períodos do mesmo funcionário não se sobrepõem (gatilhos abaixo,
---     que também cobrem dois pedidos simultâneos).
+--   - dois períodos do mesmo funcionário não se sobrepõem (gatilhos abaixo).
 --
 -- Excluir um funcionário (só permitido para cadastro feito por engano) leva
 -- junto as ausências dele. Desligado não pode ser excluído, então o histórico
 -- de quem saiu fica.
 
 CREATE TABLE ausencias (
-    id             INTEGER PRIMARY KEY AUTOINCREMENT,
-    funcionario_id INTEGER NOT NULL REFERENCES funcionarios (id) ON DELETE CASCADE,
-    tipo           TEXT    NOT NULL
-                   CHECK (tipo IN ('ferias', 'licenca_medica', 'licenca_maternidade', 'licenca_paternidade', 'outro')),
-    data_inicio    TEXT    NOT NULL,
-    data_fim       TEXT    NOT NULL,
-    observacao     TEXT    NOT NULL DEFAULT '',
-    criado_em      TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
-    atualizado_em  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+    id             INT          NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    funcionario_id INT          NOT NULL,
+    tipo           VARCHAR(20)  NOT NULL,
+    data_inicio    DATE         NOT NULL,
+    data_fim       DATE         NOT NULL,
+    observacao     VARCHAR(255) NOT NULL DEFAULT '',
+    criado_em      DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    atualizado_em  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 
-    CHECK (data_fim >= data_inicio),
-    CHECK (tipo <> 'ferias' OR julianday(data_fim) - julianday(data_inicio) + 1 <= 30)
-);
+    CONSTRAINT fk_ausencias_funcionario FOREIGN KEY (funcionario_id)
+        REFERENCES funcionarios (id) ON DELETE CASCADE,
+    CONSTRAINT ck_ausencias_tipo CHECK (tipo IN ('ferias', 'licenca_medica', 'licenca_maternidade', 'licenca_paternidade', 'outro')),
+    CONSTRAINT ck_ausencias_periodo CHECK (data_fim >= data_inicio),
+    CONSTRAINT ck_ausencias_ferias CHECK (tipo <> 'ferias' OR DATEDIFF(data_fim, data_inicio) + 1 <= 30),
 
-CREATE INDEX idx_ausencias_funcionario ON ausencias (funcionario_id, data_inicio);
-CREATE INDEX idx_ausencias_periodo ON ausencias (data_inicio, data_fim);
+    INDEX idx_ausencias_funcionario (funcionario_id, data_inicio),
+    INDEX idx_ausencias_periodo (data_inicio, data_fim)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
 
 -- Dois períodos [a, b] e [c, d] se sobrepõem quando a <= d e c <= b.
+-- SQLSTATE 23000 (violação de integridade): a API responde 409.
+-- O DELIMITER funciona como no cliente "mariadb": quem lê este arquivo é o
+-- Migrator, que separa os comandos pelo delimitador da vez.
+
+DELIMITER //
+
 CREATE TRIGGER ausencias_sem_sobreposicao_insert
 BEFORE INSERT ON ausencias
-WHEN EXISTS (
-    SELECT 1 FROM ausencias
-     WHERE funcionario_id = NEW.funcionario_id
-       AND data_inicio <= NEW.data_fim
-       AND NEW.data_inicio <= data_fim
-)
+FOR EACH ROW
 BEGIN
-    SELECT RAISE(ABORT, 'ausencia_sobreposta');
-END;
+    IF EXISTS (
+        SELECT 1 FROM ausencias
+         WHERE funcionario_id = NEW.funcionario_id
+           AND data_inicio <= NEW.data_fim
+           AND NEW.data_inicio <= data_fim
+    ) THEN
+        SIGNAL SQLSTATE '23000' SET MESSAGE_TEXT = 'ausencia_sobreposta';
+    END IF;
+END//
 
 CREATE TRIGGER ausencias_sem_sobreposicao_update
-BEFORE UPDATE OF funcionario_id, data_inicio, data_fim ON ausencias
-WHEN EXISTS (
-    SELECT 1 FROM ausencias
-     WHERE funcionario_id = NEW.funcionario_id
-       AND id <> NEW.id
-       AND data_inicio <= NEW.data_fim
-       AND NEW.data_inicio <= data_fim
-)
+BEFORE UPDATE ON ausencias
+FOR EACH ROW
 BEGIN
-    SELECT RAISE(ABORT, 'ausencia_sobreposta');
-END;
+    IF EXISTS (
+        SELECT 1 FROM ausencias
+         WHERE funcionario_id = NEW.funcionario_id
+           AND id <> NEW.id
+           AND data_inicio <= NEW.data_fim
+           AND NEW.data_inicio <= data_fim
+    ) THEN
+        SIGNAL SQLSTATE '23000' SET MESSAGE_TEXT = 'ausencia_sobreposta';
+    END IF;
+END//
+
+DELIMITER ;

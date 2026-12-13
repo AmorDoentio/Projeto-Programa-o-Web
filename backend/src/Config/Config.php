@@ -6,15 +6,28 @@ namespace App\Config;
 
 final class Config
 {
-    public static function dbPath(): string
+    /**
+     * Conexão com o MariaDB, pelas variáveis de ambiente do docker-compose.
+     * Os padrões servem para rodar fora do Docker com um MariaDB local.
+     *
+     * @return array{host: string, porta: int, banco: string, usuario: string, senha: string}
+     */
+    public static function banco(): array
     {
-        $path = getenv('DB_PATH');
+        return [
+            'host' => self::env('DB_HOST', '127.0.0.1'),
+            'porta' => (int) self::env('DB_PORT', '3306'),
+            'banco' => self::env('DB_NAME', 'gestao_funcionarios'),
+            'usuario' => self::env('DB_USER', 'gestao'),
+            'senha' => self::env('DB_PASSWORD', ''),
+        ];
+    }
 
-        if (is_string($path) && $path !== '') {
-            return $path;
-        }
+    private static function env(string $nome, string $padrao): string
+    {
+        $valor = getenv($nome);
 
-        return dirname(__DIR__, 2) . '/var/funcionarios.sqlite';
+        return is_string($valor) && $valor !== '' ? $valor : $padrao;
     }
 
     /**

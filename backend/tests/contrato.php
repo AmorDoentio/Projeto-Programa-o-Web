@@ -11,7 +11,7 @@ use App\Repository\FuncionarioRepository;
 /**
  * Funcionário de teste com tudo preenchido; $troca muda só o que o caso precisa.
  *
- * Departamento 1 e cargo 1 (faixa larga) existem em bancoEmMemoria().
+ * Departamento 1 e cargo 1 (faixa larga) existem em bancoDeTeste().
  *
  * @param array<string, mixed> $troca nome, cpf, email, situacao, data_desligamento...
  */
@@ -36,11 +36,11 @@ function funcionarioDeTeste(array $troca = []): Funcionario
 
 /**
  * O contrato de FuncionarioRepository, escrito uma vez e rodado contra as
- * duas implementações: PdoFuncionarioRepository (SQLite) e o dublê em memória.
+ * duas implementações: PdoFuncionarioRepository (MariaDB) e o dublê em memória.
  *
  * $onde entra no prefixo de cada asserção porque um dublê que mente sozinho
  * não prova nada: quando um caso falha, a mensagem diz qual lado quebrou.
- * O contrato é o da interface, não o do SQLite — por isso nada aqui fala de
+ * O contrato é o da interface, não o do MariaDB — por isso nada aqui fala de
  * INSERT, lastInsertId ou rowCount.
  */
 function contrato(FuncionarioRepository $repositorio, string $onde): int
