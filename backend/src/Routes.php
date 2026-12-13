@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App;
 
+use App\Controller\AusenciaController;
 use App\Controller\CargoController;
 use App\Controller\DepartamentoController;
 use App\Controller\FuncionarioController;
@@ -26,12 +27,14 @@ final class Routes
      * @param callable(): FuncionarioController  $funcionarios
      * @param callable(): DepartamentoController $departamentos
      * @param callable(): CargoController        $cargos
+     * @param callable(): AusenciaController     $ausencias
      */
     public static function register(
         Router $router,
         callable $funcionarios,
         callable $departamentos,
         callable $cargos,
+        callable $ausencias,
     ): void {
         $router->get('/health', static fn (): Response => Response::json(['status' => 'ok']));
 
@@ -55,6 +58,30 @@ final class Routes
             '/funcionarios/{id:int}/desligamento',
             static fn (Request $request, array $params): Response
                 => $funcionarios()->desligar($request, (int) $params['id']),
+        );
+
+        $router->get(
+            '/funcionarios/{id:int}/ausencias',
+            static fn (Request $request, array $params): Response
+                => $ausencias()->doFuncionario($request, (int) $params['id']),
+        );
+        $router->post(
+            '/funcionarios/{id:int}/ausencias',
+            static fn (Request $request, array $params): Response
+                => $ausencias()->store($request, (int) $params['id']),
+        );
+        $router->get('/ausencias', static fn (Request $request): Response => $ausencias()->index($request));
+        $router->get(
+            '/ausencias/{id:int}',
+            static fn (Request $request, array $params): Response => $ausencias()->show((int) $params['id']),
+        );
+        $router->put(
+            '/ausencias/{id:int}',
+            static fn (Request $request, array $params): Response => $ausencias()->update($request, (int) $params['id']),
+        );
+        $router->delete(
+            '/ausencias/{id:int}',
+            static fn (Request $request, array $params): Response => $ausencias()->destroy((int) $params['id']),
         );
 
         self::cadastro($router, '/departamentos', $departamentos);

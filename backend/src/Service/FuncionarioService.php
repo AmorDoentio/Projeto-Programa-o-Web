@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\Domain\Ausencia;
 use App\Domain\Cpf;
 use App\Domain\Funcionario;
 use App\Domain\FuncionarioValidatorInterface;
@@ -11,11 +12,13 @@ use App\Domain\Situacao;
 use App\Exception\ConflitoException;
 use App\Exception\NotFoundException;
 use App\Exception\ValidationException;
+use App\Repository\AusenciaRepository;
 use App\Repository\CargoRepository;
 use App\Repository\DepartamentoRepository;
 use App\Repository\FiltroFuncionarios;
 use App\Repository\FuncionarioRepository;
 use App\Repository\Pagina;
+use DateTimeImmutable;
 
 /**
  * Regras de negócio do cadastro de funcionários.
@@ -38,7 +41,30 @@ final class FuncionarioService
         private readonly FuncionarioValidatorInterface $validator,
         private readonly DepartamentoRepository $departamentos,
         private readonly CargoRepository $cargos,
+        private readonly AusenciaRepository $ausencias,
+        private readonly string $hoje = '',
     ) {
+    }
+
+    /** AAAA-MM-DD; os testes fixam a data pelo construtor. */
+    public function hoje(): string
+    {
+        return $this->hoje !== '' ? $this->hoje : (new DateTimeImmutable('today'))->format('Y-m-d');
+    }
+
+    /**
+     * Férias ou afastamento em andamento hoje, por id de funcionário, para a
+     * listagem mostrar "De férias até 10/07".
+     *
+     * @param Funcionario[] $funcionarios
+     * @return array<int, Ausencia>
+     */
+    public function ausenciasEmAndamento(array $funcionarios): array
+    {
+        return $this->ausencias->emAndamento(
+            array_map(static fn (Funcionario $f): int => (int) $f->id(), $funcionarios),
+            $this->hoje(),
+        );
     }
 
     /**
@@ -130,7 +156,18 @@ final class FuncionarioService
             throw new ValidationException($resultado->erros());
         }
 
-        $desligado = $atual->desligar((string) $resultado->dados()['data_desligamento']);
+        $data = (string) $resultado->dados()['data_desligamento'];
+        $ultima = $this->ausencias->ultima($id);
+
+        if ($ultima !== null && $ultima->dataFim > $data) {
+            throw new ValidationException(['data_desligamento' => sprintf(
+                'Há uma ausência registrada até %s (%s). Ajuste ou exclua essa ausência antes de desligar nesta data.',
+                Ausencia::formatar($ultima->dataFim),
+                $ultima->descricao(),
+            )]);
+        }
+
+        $desligado = $atual->desligar($data);
 
         if (!$this->repository->atualizar($desligado)) {
             throw new NotFoundException(self::MENSAGEM_NAO_ENCONTRADO);
@@ -256,6 +293,19 @@ final class FuncionarioService
         }
 
         $resultado = $this->validarVinculos($resultado);
+
+        // Mudar a admissão para depois de uma ausência já registrada deixaria
+        // férias anteriores à contratação.
+        if ($idIgnorado !== null && !isset($resultado->erros()['data_admissao'])) {
+            $primeira = $this->ausencias->primeira($idIgnorado);
+
+            if ($primeira !== null && $primeira->dataInicio < $normalizados['data_admissao']) {
+                $resultado = $resultado->comErro('data_admissao', sprintf(
+                    'A admissão não pode ser posterior à primeira ausência registrada (%s).',
+                    $primeira->descricao(),
+                ));
+            }
+        }
 
         if (!$resultado->valido()) {
             throw new ValidationException($resultado->erros());

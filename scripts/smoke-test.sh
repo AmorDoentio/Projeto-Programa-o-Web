@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
 # Teste de fumaça (smoke test) da Gestão de Funcionários, sem depender de jq.
-# Cria um departamento, um cargo e um funcionário de teste e exclui os três
-# no fim: o banco fica como estava.
+# Cria um departamento, um cargo e um funcionário de teste (com férias) e exclui
+# tudo no fim: o banco fica como estava.
 # Uso: ./scripts/smoke-test.sh
 # Variáveis opcionais: API_URL (padrão http://localhost:8081),
 #                      FRONTEND_URL (padrão http://localhost:8080)
@@ -122,6 +122,21 @@ verificar_status 'POST /funcionarios (salário fora da faixa do cargo)' '422' "$
 
 status=$(status_http -X DELETE "$API_URL/departamentos/$departamento_id")
 verificar_status "DELETE /departamentos/$departamento_id (com funcionário)" '409' "$status"
+
+echo "== 6b. Férias (não se sobrepõem, no máximo 30 dias) =="
+ferias='{"tipo":"ferias","data_inicio":"2021-01-04","data_fim":"2021-01-18"}'
+status=$(status_http -X POST "$API_URL/funcionarios/$id/ausencias" -H 'Content-Type: application/json' -d "$ferias")
+verificar_status "POST /funcionarios/$id/ausencias" '201' "$status"
+
+status=$(status_http -X POST "$API_URL/funcionarios/$id/ausencias" -H 'Content-Type: application/json' -d "$ferias")
+verificar_status "POST /funcionarios/$id/ausencias (período sobreposto)" '422' "$status"
+
+status=$(status_http -X POST "$API_URL/funcionarios/$id/ausencias" -H 'Content-Type: application/json' \
+  -d '{"tipo":"ferias","data_inicio":"2021-03-01","data_fim":"2021-03-31"}')
+verificar_status "POST /funcionarios/$id/ausencias (31 dias de férias)" '422' "$status"
+
+status=$(status_http "$API_URL/funcionarios/$id/ausencias")
+verificar_status "GET /funcionarios/$id/ausencias" '200' "$status"
 
 echo "== 7. CPF inválido deve ser rejeitado =="
 status=$(status_http -X POST "$API_URL/funcionarios" -H 'Content-Type: application/json' \

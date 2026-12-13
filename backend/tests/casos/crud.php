@@ -57,7 +57,7 @@ function testeCriar(): int
             'CPF e telefone só com dígitos, salário em reais, situação ativa',
         );
         afirmarIgual(
-            ['id', 'nome', 'cpf', 'rg', 'data_nascimento', 'email', 'telefone', 'departamento', 'cargo', 'salario', 'data_admissao', 'situacao', 'data_desligamento'],
+            ['id', 'nome', 'cpf', 'rg', 'data_nascimento', 'email', 'telefone', 'departamento', 'cargo', 'salario', 'data_admissao', 'situacao', 'data_desligamento', 'ausencia_atual'],
             array_keys($criado),
             'com todos os campos do contrato',
         );

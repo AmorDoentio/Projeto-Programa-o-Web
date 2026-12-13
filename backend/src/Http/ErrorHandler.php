@@ -115,6 +115,18 @@ final class ErrorHandler
 
     private function integrityResponse(PDOException $exception): Response
     {
+        // Gatilho da migração 003: dois pedidos simultâneos gravando períodos
+        // que se sobrepõem. O serviço já barra o caso comum com 422.
+        if (str_contains($exception->getMessage(), 'ausencia_sobreposta')) {
+            return Response::json([
+                'error' => [
+                    'code' => 'ausencia_sobreposta',
+                    'message' => 'O período se sobrepõe a outra ausência deste funcionário.',
+                    'fields' => ['data_inicio' => 'O período se sobrepõe a outra ausência deste funcionário.'],
+                ],
+            ], 409);
+        }
+
         foreach (self::CAMPOS_UNICOS as $campo => [$codigo, $mensagem]) {
             if ($this->isUniqueViolation($exception, $campo)) {
                 return Response::json([

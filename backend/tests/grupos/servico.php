@@ -12,10 +12,13 @@ use App\Service\FuncionarioService;
 
 /**
  * O serviço testado com o dublê de repositório: regra de negócio sem banco.
- * @return array{0: FuncionarioRepository, 1: FuncionarioService}
+ * O terceiro item é o dublê de ausências, para os testes de admissão e
+ * desligamento com férias registradas.
+ * @return array{0: FuncionarioRepository, 1: FuncionarioService, 2: AusenciaRepositoryEmMemoria}
  */
 function servicoDeTeste(): array
 {
+    $ausencias = new AusenciaRepositoryEmMemoria();
     $repositorio = new FuncionarioRepositoryEmMemoria();
     $departamentos = new DepartamentoRepositoryEmMemoria([
         1 => new Departamento(1, 'Financeiro'),
@@ -26,7 +29,11 @@ function servicoDeTeste(): array
         2 => new Cargo(2, 'Gerente', 800_000, 1_500_000),
     ]);
 
-    return [$repositorio, new FuncionarioService($repositorio, validadorDeTeste(), $departamentos, $cargos)];
+    return [
+        $repositorio,
+        new FuncionarioService($repositorio, validadorDeTeste(), $departamentos, $cargos, $ausencias, '2025-06-15'),
+        $ausencias,
+    ];
 }
 
 function testeServico(): int

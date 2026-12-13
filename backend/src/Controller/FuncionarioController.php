@@ -21,12 +21,24 @@ final class FuncionarioController
 
     public function index(Request $request): Response
     {
-        return Response::json(FuncionarioPresenter::pagina($this->service->listar($request->query()), $this->service->rotulos()));
+        $pagina = $this->service->listar($request->query());
+
+        return Response::json(FuncionarioPresenter::pagina(
+            $pagina,
+            $this->service->rotulos(),
+            $this->service->ausenciasEmAndamento($pagina->itens),
+        ));
     }
 
     public function show(int $id): Response
     {
-        return Response::json(['data' => FuncionarioPresenter::toArray($this->service->buscar($id), $this->service->rotulos())]);
+        $funcionario = $this->service->buscar($id);
+
+        return Response::json(['data' => FuncionarioPresenter::toArray(
+            $funcionario,
+            $this->service->rotulos(),
+            $this->service->ausenciasEmAndamento([$funcionario])[$id] ?? null,
+        )]);
     }
 
     public function store(Request $request): Response

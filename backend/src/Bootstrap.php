@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App;
 
 use App\Config\Config;
+use App\Controller\AusenciaController;
 use App\Controller\CargoController;
 use App\Controller\DepartamentoController;
 use App\Controller\FuncionarioController;
@@ -16,9 +17,11 @@ use App\Http\ErrorHandler;
 use App\Http\Request;
 use App\Http\Response;
 use App\Http\Router;
+use App\Repository\PdoAusenciaRepository;
 use App\Repository\PdoCargoRepository;
 use App\Repository\PdoDepartamentoRepository;
 use App\Repository\PdoFuncionarioRepository;
+use App\Service\AusenciaService;
 use App\Service\CargoService;
 use App\Service\DepartamentoService;
 use App\Service\FuncionarioService;
@@ -101,6 +104,7 @@ final class Bootstrap
                 new DepartamentoService(new PdoDepartamentoRepository($this->pdo())),
             ),
             fn (): CargoController => new CargoController(new CargoService(new PdoCargoRepository($this->pdo()))),
+            fn (): AusenciaController => $this->ausenciaController(),
         );
 
         return $router;
@@ -115,6 +119,16 @@ final class Bootstrap
             new FuncionarioValidator(),
             new PdoDepartamentoRepository($pdo),
             new PdoCargoRepository($pdo),
+            new PdoAusenciaRepository($pdo),
+        );
+    }
+
+    private function ausenciaController(): AusenciaController
+    {
+        $pdo = $this->pdo();
+
+        return new AusenciaController(
+            new AusenciaService(new PdoAusenciaRepository($pdo), new PdoFuncionarioRepository($pdo)),
         );
     }
 

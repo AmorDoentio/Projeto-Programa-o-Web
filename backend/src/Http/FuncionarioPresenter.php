@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http;
 
+use App\Domain\Ausencia;
 use App\Domain\Funcionario;
 use App\Repository\Pagina;
 
@@ -20,7 +21,7 @@ final class FuncionarioPresenter
      * @param array{departamentos: array<int, string>, cargos: array<int, string>} $rotulos
      * @return array<string, mixed>
      */
-    public static function toArray(Funcionario $funcionario, array $rotulos): array
+    public static function toArray(Funcionario $funcionario, array $rotulos, ?Ausencia $ausenciaAtual = null): array
     {
         return [
             'id' => $funcionario->id(),
@@ -42,17 +43,28 @@ final class FuncionarioPresenter
             'data_admissao' => $funcionario->dataAdmissao(),
             'situacao' => $funcionario->situacao()->value,
             'data_desligamento' => $funcionario->dataDesligamento(),
+            'ausencia_atual' => $ausenciaAtual === null ? null : [
+                'id' => $ausenciaAtual->id,
+                'tipo' => $ausenciaAtual->tipo->value,
+                'tipo_rotulo' => $ausenciaAtual->tipo->rotulo(),
+                'data_inicio' => $ausenciaAtual->dataInicio,
+                'data_fim' => $ausenciaAtual->dataFim,
+            ],
         ];
     }
 
     /**
      * @param array{departamentos: array<int, string>, cargos: array<int, string>} $rotulos
+     * @param array<int, Ausencia> $ausencias em andamento, por id de funcionário
      * @return array{data: array<int, array<string, mixed>>, meta: array<string, int>}
      */
-    public static function pagina(Pagina $pagina, array $rotulos): array
+    public static function pagina(Pagina $pagina, array $rotulos, array $ausencias = []): array
     {
         return [
-            'data' => array_map(static fn (Funcionario $f): array => self::toArray($f, $rotulos), $pagina->itens),
+            'data' => array_map(
+                static fn (Funcionario $f): array => self::toArray($f, $rotulos, $ausencias[$f->id()] ?? null),
+                $pagina->itens,
+            ),
             'meta' => [
                 'total' => $pagina->total,
                 'pagina' => $pagina->pagina,

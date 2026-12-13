@@ -282,3 +282,96 @@ final class CargoRepositoryEmMemoria implements App\Repository\CargoRepository
         return 0;
     }
 }
+
+/**
+ * Dublê mínimo de AusenciaRepository para o teste do FuncionarioService:
+ * guarda as ausências num array, sem regra nenhuma (as regras são do serviço
+ * e do banco, testadas em grupos/ausencias.php contra o SQLite).
+ */
+final class AusenciaRepositoryEmMemoria implements App\Repository\AusenciaRepository
+{
+    /** @var array<int, App\Domain\Ausencia> */
+    private array $itens = [];
+
+    public function listar(App\Repository\FiltroAusencias $filtro): Pagina
+    {
+        $itens = array_values(array_filter(
+            $this->itens,
+            static fn (App\Domain\Ausencia $a): bool => $filtro->funcionarioId === null || $a->funcionarioId === $filtro->funcionarioId,
+        ));
+
+        return new Pagina($itens, count($itens), 1, max(1, count($itens)));
+    }
+
+    public function buscar(int $id): ?App\Domain\Ausencia
+    {
+        return $this->itens[$id] ?? null;
+    }
+
+    public function criar(App\Domain\Ausencia $ausencia): App\Domain\Ausencia
+    {
+        $nova = $ausencia->comId(count($this->itens) + 1);
+        $this->itens[(int) $nova->id] = $nova;
+
+        return $nova;
+    }
+
+    public function atualizar(App\Domain\Ausencia $ausencia): bool
+    {
+        if (!isset($this->itens[(int) $ausencia->id])) {
+            return false;
+        }
+
+        $this->itens[(int) $ausencia->id] = $ausencia;
+
+        return true;
+    }
+
+    public function remover(int $id): bool
+    {
+        $existia = isset($this->itens[$id]);
+        unset($this->itens[$id]);
+
+        return $existia;
+    }
+
+    public function sobreposta(int $funcionarioId, string $inicio, string $fim, ?int $ignorarId = null): ?App\Domain\Ausencia
+    {
+        foreach ($this->itens as $a) {
+            if ($a->funcionarioId === $funcionarioId && $a->id !== $ignorarId && $a->dataInicio <= $fim && $inicio <= $a->dataFim) {
+                return $a;
+            }
+        }
+
+        return null;
+    }
+
+    public function primeira(int $funcionarioId): ?App\Domain\Ausencia
+    {
+        $dele = array_filter($this->itens, static fn ($a): bool => $a->funcionarioId === $funcionarioId);
+        usort($dele, static fn ($a, $b): int => strcmp($a->dataInicio, $b->dataInicio));
+
+        return $dele[0] ?? null;
+    }
+
+    public function ultima(int $funcionarioId): ?App\Domain\Ausencia
+    {
+        $dele = array_filter($this->itens, static fn ($a): bool => $a->funcionarioId === $funcionarioId);
+        usort($dele, static fn ($a, $b): int => strcmp($b->dataFim, $a->dataFim));
+
+        return $dele[0] ?? null;
+    }
+
+    public function emAndamento(array $funcionarioIds, string $hoje): array
+    {
+        $resultado = [];
+
+        foreach ($this->itens as $a) {
+            if (in_array($a->funcionarioId, $funcionarioIds, true) && $a->dataInicio <= $hoje && $hoje <= $a->dataFim) {
+                $resultado[$a->funcionarioId] = $a;
+            }
+        }
+
+        return $resultado;
+    }
+}
