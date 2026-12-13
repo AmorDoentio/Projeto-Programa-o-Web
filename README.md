@@ -418,6 +418,7 @@ dígitos verificadores calculados, só para passar na validação.
 ## 6. Testes
 
 ```bash
+docker compose --profile testes build                      # uma vez (e depois de atualizar o código)
 docker compose --profile testes run --rm unidade           # backend: unidade, contrato, migrações e banco
 docker compose --profile testes run --rm testes            # backend: API HTTP num container só de teste
 docker compose --profile testes run --rm frontend-testes   # frontend: validação, formatos, cliente HTTP
