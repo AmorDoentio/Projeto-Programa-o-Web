@@ -7,11 +7,11 @@ Programação Web.
 **Sem frameworks.** Apenas Apache, PHP 8.3, JavaScript (módulos ES nativos), HTML, CSS, SQLite e Docker.
 Nada de Laravel, React, Composer ou `npm install`.
 
-> Estado atual: **Fase 7 de 8**. Os defeitos do projeto original foram corrigidos (Fase 1), o cadastro
+> Estado atual: **concluído (8 de 8 fases)**. Os defeitos do projeto original foram corrigidos (Fase 1), o cadastro
 > genérico de pessoas virou o cadastro de funcionários (Fase 2), entraram departamentos e cargos com
 > faixa salarial (Fase 3), o registro de férias e afastamentos (Fase 4), o login com perfis de acesso
 > (Fase 5), o novo visual com menu lateral e painel (Fase 6) e os dados de demonstração com um acesso
-> de cada perfil (Fase 7). Falta a verificação final (ver [Roteiro](#9-roteiro)).
+> de cada perfil (Fase 7), com verificação final (Fase 8). Ver [Roteiro](#9-roteiro).
 
 ---
 
@@ -38,7 +38,21 @@ sempre alguém ausente, algo agendado e histórico concluído) e um acesso de ca
 | Gestor      | `gestor@empresa.com.br`      | `Gestor123`      | Ricardo Almeida, gerente de Tecnologia     |
 | Funcionário | `funcionario@empresa.com.br` | `Funcionario123` | Beatriz Fontes, desenvolvedora (equipe do Ricardo) |
 
-Entre com cada um para ver o que cada perfil enxerga (tabela de perfis na seção 2). Os mesmos acessos
+Entre com cada um para ver o que cada perfil enxerga (tabela de perfis na seção 2).
+
+### Roteiro rápido de avaliação
+
+1. Entre como **RH** (`admin@empresa.com.br`): o Painel mostra ativos, ausentes hoje, agendadas,
+   desligados e os ativos por departamento.
+2. Em **Funcionários**, busque "andre" (acha "André", sem acento) ou parte de um CPF, filtre por departamento e mude de página.
+   Cadastre um funcionário com salário fora da faixa do cargo: a API recusa e explica.
+3. Desligue um funcionário: ele continua na lista (filtro "Desligados"), sem poder ser editado.
+4. Em **Férias e afastamentos**, tente registrar um período que se sobrepõe a outro: recusado.
+5. Saia e entre como **Gestor** (`gestor@empresa.com.br`): só vê a própria equipe em detalhe, sem
+   salário nem CPF, e registra férias só da equipe.
+6. Entre como **Funcionário** (`funcionario@empresa.com.br`): vê os próprios dados completos em
+   "Meus dados" e, dos colegas, só nome, contato, departamento e cargo.
+7. Diminua a janela (ou abra no celular): o menu vira gaveta e as tabelas viram cartões. Os mesmos acessos
 aparecem no log do backend (`docker compose logs backend`).
 
 Os dados de demonstração só entram num banco **sem nenhum departamento e nenhum funcionário**; nunca
@@ -450,6 +464,26 @@ funcionários, e desligado não pode ser apagado. O banco de demonstração nunc
 - As senhas de demonstração estão neste README: servem para avaliar o sistema, não para produção.
   Com `DADOS_DEMO=0`, cadastre um departamento e um cargo antes do primeiro funcionário.
 - Use apenas dados fictícios (LGPD).
+- O "hoje" do sistema segue o fuso de São Paulo (`date.timezone` em `backend/docker/php.ini`).
+
+---
+
+## Verificação final (Fase 8)
+
+Feita sobre o código deste repositório:
+
+| Item                                                     | Resultado |
+| -------------------------------------------------------- | --------- |
+| `docker compose up --build` num ambiente limpo           | sobe, carrega a demonstração e fica `healthy` |
+| Reiniciar com `docker compose down` + `up`               | o banco continua, sem duplicar a demonstração |
+| Suítes no Docker (`unidade`, `testes`, `frontend-testes`) | todas passam |
+| Teste de fumaça (`scripts/smoke-test.sh`)                | passa |
+| Navegador (Chrome): os três perfis, computador, tablet e celular | sem erro no console, sem rolagem lateral |
+| XSS                                                      | só `textContent` no JavaScript (nenhum `innerHTML`); CSP `default-src 'self'` no Apache |
+| SQL injection                                            | só prepared statements; trechos fixos montados no código, nunca vindos do pedido |
+| Sessão                                                   | cookie `HttpOnly` + `SameSite=Strict`, token só como hash, 429 após 5 erros |
+| Erros                                                    | `display_errors=Off`; a API responde JSON sem detalhes internos |
+| Salário e documentos                                     | filtrados na API conforme o perfil (testado por HTTP) |
 
 ---
 
@@ -464,4 +498,4 @@ funcionários, e desligado não pode ser apagado. O banco de demonstração nunc
 | 5    | Login e perfis de acesso (proteção do salário)                           | concluída  |
 | 6    | Novo visual: menu lateral, painel e telas responsivas                    | concluída  |
 | 7    | Docker final, funcionários fictícios carregados automaticamente, README  | concluída  |
-| 8    | Verificação final                                                        | a fazer    |
+| 8    | Verificação final                                                        | concluída  |

@@ -79,7 +79,7 @@ services:
     profiles: ["testes"]
     volumes:
       - ./backend:/app:ro
-    command: php /app/tests/unidade.php
+    command: php -d date.timezone=America/Sao_Paulo /app/tests/unidade.php
 
   testes:
     image: php:8.3-cli
@@ -94,7 +94,8 @@ services:
       ADMIN_SENHA: Admin1234
     volumes:
       - ./backend:/app:ro
-    command: php /app/tests/rodar.php
+    # Mesmo fuso da API: "hoje" do teste e do servidor precisam ser o mesmo dia.
+    command: php -d date.timezone=America/Sao_Paulo /app/tests/rodar.php
 
   # Suíte do frontend: Node puro, sem npm install — só os arquivos montados.
   frontend-testes:
