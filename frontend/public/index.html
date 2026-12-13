@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cadastro de Pessoas</title>
+  <meta name="description" content="CRUD didático com frontend e backend separados, sem frameworks.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect width=%2216%22 height=%2216%22 rx=%223%22 fill=%22%231a5fb4%22/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./css/style.css">
+</head>
+<body>
+  <header class="topo">
+    <h1>Cadastro de Pessoas</h1>
+    <p>CRUD de exemplo com frontend e backend separados.</p>
+  </header>
+
+  <main class="conteudo">
+    <section class="cartao" aria-labelledby="titulo-formulario">
+      <h2 id="titulo-formulario">Nova pessoa</h2>
+
+      <form id="form-pessoa" class="formulario" novalidate>
+        <input type="hidden" id="pessoa-id" name="id">
+
+        <div class="grade">
+          <div class="campo">
+            <label for="nome">Nome completo</label>
+            <input
+              type="text"
+              id="nome"
+              name="nome"
+              maxlength="120"
+              autocomplete="name"
+              aria-describedby="erro-nome"
+              required
+            >
+            <p class="erro-campo" id="erro-nome" data-erro-de="nome" role="alert" hidden></p>
+          </div>
+
+          <div class="campo">
+            <label for="cpf">CPF</label>
+            <input
+              type="text"
+              id="cpf"
+              name="cpf"
+              inputmode="numeric"
+              maxlength="14"
+              placeholder="000.000.000-00"
+              autocomplete="off"
+              aria-describedby="erro-cpf"
+              required
+            >
+            <p class="erro-campo" id="erro-cpf" data-erro-de="cpf" role="alert" hidden></p>
+          </div>
+
+          <div class="campo">
+            <label for="rg">RG</label>
+            <input
+              type="text"
+              id="rg"
+              name="rg"
+              maxlength="20"
+              placeholder="12.345.678-9"
+              autocomplete="off"
+              aria-describedby="erro-rg"
+              required
+            >
+            <p class="erro-campo" id="erro-rg" data-erro-de="rg" role="alert" hidden></p>
+          </div>
+
+          <div class="campo">
+            <label for="nome_genitora">Nome da genitora</label>
+            <input
+              type="text"
+              id="nome_genitora"
+              name="nome_genitora"
+              maxlength="120"
+              autocomplete="off"
+              aria-describedby="erro-nome_genitora"
+              required
+            >
+            <p class="erro-campo" id="erro-nome_genitora" data-erro-de="nome_genitora" role="alert" hidden></p>
+          </div>
+        </div>
+
+        <div class="acoes-formulario">
+          <button type="submit" id="botao-salvar" class="botao-primario">Cadastrar</button>
+          <button type="button" id="botao-cancelar" class="botao-secundario" hidden>Cancelar edição</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="cartao" aria-labelledby="titulo-listagem">
+      <h2 id="titulo-listagem">Pessoas cadastradas</h2>
+
+      <div id="mensagem" class="mensagem" role="status" aria-live="polite" hidden></div>
+
+      <div class="tabela-rolagem">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Nome</th>
+              <th scope="col">CPF</th>
+              <th scope="col">RG</th>
+              <th scope="col">Nome da genitora</th>
+              <th scope="col">Ações</th>
+            </tr>
+          </thead>
+          <tbody id="corpo-tabela"></tbody>
+        </table>
+      </div>
+
+      <p id="estado-vazio" class="estado-vazio" hidden>
+        Nenhuma pessoa cadastrada ainda. Use o formulário acima para começar.
+      </p>
+      <p id="contador" class="contador"></p>
+    </section>
+  </main>
+
+  <footer class="rodape">
+    Projeto didático: os dados informados aqui não devem ser usados em ambiente real.
+  </footer>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

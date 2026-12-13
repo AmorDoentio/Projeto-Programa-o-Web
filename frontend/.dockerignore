@@ -1,0 +1,7 @@
+.git/
+.idea/
+.vscode/
+Dockerfile
+.dockerignore
+tests/
+package.json

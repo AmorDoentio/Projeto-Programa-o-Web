@@ -1,0 +1,11 @@
+var/
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+.git/
+.idea/
+.vscode/
+Dockerfile
+.dockerignore
+tests/
