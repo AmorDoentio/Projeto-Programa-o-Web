@@ -23,7 +23,6 @@ final class FuncionarioValidator implements FuncionarioValidatorInterface
     public const RG_MAXIMO = 20;
     public const EMAIL_MAXIMO = 254;
     public const IDADE_MINIMA = 14;
-    public const SALARIO_MAXIMO_CENTAVOS = 100_000_000;
     public const NASCIMENTO_MINIMO = '1900-01-01';
 
     /**
@@ -58,12 +57,14 @@ final class FuncionarioValidator implements FuncionarioValidatorInterface
             'data_nascimento' => $this->texto($dados, 'data_nascimento'),
             'email' => mb_strtolower($this->texto($dados, 'email')),
             'telefone' => preg_replace('/\D+/', '', $telefoneInformado) ?? '',
+            'departamento_id' => $this->identificador($dados['departamento_id'] ?? null),
+            'cargo_id' => $this->identificador($dados['cargo_id'] ?? null),
             'salario_centavos' => 0,
             'data_admissao' => $this->texto($dados, 'data_admissao'),
             'situacao' => $this->texto($dados, 'situacao') === '' ? Situacao::Ativo->value : $this->texto($dados, 'situacao'),
         ];
 
-        [$centavos, $erroSalario] = $this->validarSalario($dados['salario'] ?? null);
+        [$centavos, $erroSalario] = Dinheiro::lerCentavos($dados['salario'] ?? null, 'O salário', 'salario');
         $normalizados['salario_centavos'] = $centavos;
 
         $erros = [
@@ -74,6 +75,8 @@ final class FuncionarioValidator implements FuncionarioValidatorInterface
                 ?? $this->validarNascimento($normalizados['data_nascimento']),
             'email' => $this->erroDeTipo($dados, 'email', false) ?? $this->validarEmail($normalizados['email']),
             'telefone' => $this->erroDeTipo($dados, 'telefone') ?? $this->validarTelefone($telefoneInformado, $normalizados['telefone']),
+            'departamento_id' => $this->validarVinculo($dados['departamento_id'] ?? null, 'Selecione o departamento.', 'O departamento informado é inválido.'),
+            'cargo_id' => $this->validarVinculo($dados['cargo_id'] ?? null, 'Selecione o cargo.', 'O cargo informado é inválido.'),
             'salario' => $erroSalario,
             'data_admissao' => $this->erroDeTipo($dados, 'data_admissao', false)
                 ?? $this->validarAdmissao($normalizados['data_admissao']),
@@ -307,73 +310,25 @@ final class FuncionarioValidator implements FuncionarioValidatorInterface
     }
 
     /**
-     * Aceita número JSON (3500 ou 3500.5) ou texto com ponto decimal
-     * ("3500.50"). Converte para centavos sem passar por float quando chega
-     * como texto, e confere as casas decimais quando chega como número.
-     *
-     * @return array{0: int, 1: string|null} centavos e erro
+     * Id de departamento ou cargo: inteiro positivo, como número ou texto
+     * ("3" vem de um <select>). Devolve 0 quando não é um id.
      */
-    private function validarSalario(mixed $valor): array
+    private function identificador(mixed $valor): int
     {
-        if ($valor === null || $valor === '') {
-            return [0, 'O salário é obrigatório.'];
-        }
-
         if (is_int($valor)) {
-            return $this->limitesDoSalario($valor * 100);
+            return max(0, $valor);
         }
 
-        if (is_float($valor)) {
-            if (!is_finite($valor)) {
-                return [0, 'O salário deve ser um número, como 3500.00.'];
-            }
-
-            $centavos = (int) round($valor * 100);
-
-            if (abs($valor * 100 - $centavos) > 1e-6) {
-                return [0, 'O salário deve ter no máximo duas casas decimais.'];
-            }
-
-            return $this->limitesDoSalario($centavos);
-        }
-
-        if (!is_string($valor)) {
-            return [0, 'O campo salario deve ser um número.'];
-        }
-
-        $texto = trim($valor);
-
-        if (preg_match('/^-\d/', $texto) === 1) {
-            return [0, 'O salário deve ser maior que zero.'];
-        }
-
-        if (preg_match('/^\d+\.\d{3,}$/', $texto) === 1) {
-            return [0, 'O salário deve ter no máximo duas casas decimais.'];
-        }
-
-        if (preg_match('/^(\d{1,12})(?:\.(\d{1,2}))?$/', $texto, $partes) !== 1) {
-            return [0, 'O salário deve ser um número, como 3500.00.'];
-        }
-
-        $centavos = (int) $partes[1] * 100 + (int) str_pad($partes[2] ?? '0', 2, '0');
-
-        return $this->limitesDoSalario($centavos);
+        return is_string($valor) && preg_match('/^\d{1,9}$/', trim($valor)) === 1 ? (int) trim($valor) : 0;
     }
 
-    /**
-     * @return array{0: int, 1: string|null}
-     */
-    private function limitesDoSalario(int $centavos): array
+    private function validarVinculo(mixed $valor, string $obrigatorio, string $invalido): ?string
     {
-        if ($centavos <= 0) {
-            return [0, 'O salário deve ser maior que zero.'];
+        if ($valor === null || $valor === '') {
+            return $obrigatorio;
         }
 
-        if ($centavos > self::SALARIO_MAXIMO_CENTAVOS) {
-            return [0, 'O salário deve ser de no máximo R$ 1.000.000,00.'];
-        }
-
-        return [$centavos, null];
+        return $this->identificador($valor) > 0 ? null : $invalido;
     }
 
     private function validarSituacao(string $situacao): ?string

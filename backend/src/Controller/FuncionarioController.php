@@ -21,12 +21,12 @@ final class FuncionarioController
 
     public function index(Request $request): Response
     {
-        return Response::json(FuncionarioPresenter::pagina($this->service->listar($request->query())));
+        return Response::json(FuncionarioPresenter::pagina($this->service->listar($request->query()), $this->service->rotulos()));
     }
 
     public function show(int $id): Response
     {
-        return Response::json(['data' => FuncionarioPresenter::toArray($this->service->buscar($id))]);
+        return Response::json(['data' => FuncionarioPresenter::toArray($this->service->buscar($id), $this->service->rotulos())]);
     }
 
     public function store(Request $request): Response
@@ -34,7 +34,7 @@ final class FuncionarioController
         $funcionario = $this->service->criar($request->json());
 
         return Response::json(
-            ['data' => FuncionarioPresenter::toArray($funcionario)],
+            ['data' => FuncionarioPresenter::toArray($funcionario, $this->service->rotulos())],
             201,
             ['Location' => '/funcionarios/' . $funcionario->id()],
         );
@@ -43,14 +43,14 @@ final class FuncionarioController
     public function update(Request $request, int $id): Response
     {
         return Response::json([
-            'data' => FuncionarioPresenter::toArray($this->service->atualizar($id, $request->json())),
+            'data' => FuncionarioPresenter::toArray($this->service->atualizar($id, $request->json()), $this->service->rotulos()),
         ]);
     }
 
     public function desligar(Request $request, int $id): Response
     {
         return Response::json([
-            'data' => FuncionarioPresenter::toArray($this->service->desligar($id, $request->json())),
+            'data' => FuncionarioPresenter::toArray($this->service->desligar($id, $request->json()), $this->service->rotulos()),
         ]);
     }
 

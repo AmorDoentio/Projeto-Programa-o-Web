@@ -9,7 +9,7 @@ declare(strict_types=1);
  *   docker compose --profile testes run --rm testes
  *
  * Roda contra o container já no ar (APP_URL) e contra o banco de verdade.
- * Os casos ficam em casos/crud.php e casos/protocolo.php; o apoio (pedido,
+ * Os casos ficam em casos/crud.php, casos/cadastros.php e casos/protocolo.php; o apoio (pedido,
  * CPF novo, funcionário descartável) em apoioHttp.php.
  */
 
@@ -18,6 +18,7 @@ require __DIR__ . '/http.php';
 require __DIR__ . '/apoioHttp.php';
 require __DIR__ . '/casos/crud.php';
 require __DIR__ . '/casos/protocolo.php';
+require __DIR__ . '/casos/cadastros.php';
 
 define('URL', rtrim(getenv('APP_URL') ?: 'http://localhost:8081', '/'));
 define('ORIGEM', getenv('ORIGEM_PERMITIDA') ?: 'http://localhost:8080');
@@ -33,6 +34,8 @@ $testes = [
     'atualizar' => 'testeAtualizar',
     'desligamento' => 'testeDesligamento',
     'remover' => 'testeRemover',
+    'departamentos' => 'testeDepartamentos',
+    'cargos' => 'testeCargos',
     'rota inexistente' => 'testeRotaInexistente',
     'método não permitido' => 'testeMetodoNaoPermitido',
     'json inválido' => 'testeJsonInvalido',

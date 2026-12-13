@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Domain\Cargo;
+use App\Domain\Departamento;
 use App\Exception\ConflitoException;
 use App\Exception\NotFoundException;
 use App\Exception\ValidationException;
@@ -15,8 +17,16 @@ use App\Service\FuncionarioService;
 function servicoDeTeste(): array
 {
     $repositorio = new FuncionarioRepositoryEmMemoria();
+    $departamentos = new DepartamentoRepositoryEmMemoria([
+        1 => new Departamento(1, 'Financeiro'),
+        2 => new Departamento(2, 'Tecnologia'),
+    ]);
+    $cargos = new CargoRepositoryEmMemoria([
+        1 => new Cargo(1, 'Analista', 300_000, 600_000),
+        2 => new Cargo(2, 'Gerente', 800_000, 1_500_000),
+    ]);
 
-    return [$repositorio, new FuncionarioService($repositorio, validadorDeTeste())];
+    return [$repositorio, new FuncionarioService($repositorio, validadorDeTeste(), $departamentos, $cargos)];
 }
 
 function testeServico(): int
@@ -67,6 +77,33 @@ function testeServico(): int
     );
     $casos++;
 
+    $vinculos = capturar(static fn () => $servico->criar(dadosValidos([
+        'cpf' => '529.982.247-25', 'email' => 'novo@empresa.com.br', 'departamento_id' => 9, 'cargo_id' => 9,
+    ])));
+    afirmarIgual(
+        ['departamento_id' => 'O departamento selecionado não existe.', 'cargo_id' => 'O cargo selecionado não existe.'],
+        $campos($vinculos),
+        'departamento e cargo inexistentes são recusados',
+    );
+    $casos++;
+
+    $foraDaFaixa = capturar(static fn () => $servico->criar(dadosValidos([
+        'cpf' => '529.982.247-25', 'email' => 'novo@empresa.com.br', 'cargo_id' => 2,
+    ])));
+    afirmarIgual(
+        ['salario' => 'Para o cargo Gerente, o salário deve estar entre R$ 8.000,00 e R$ 15.000,00.'],
+        $campos($foraDaFaixa),
+        'salário fora da faixa do cargo é recusado com a faixa na mensagem',
+    );
+    $casos++;
+
+    afirmarIgual(
+        ['departamentos' => [1 => 'Financeiro', 2 => 'Tecnologia'], 'cargos' => [1 => 'Analista', 2 => 'Gerente']],
+        $servico->rotulos(),
+        'rotulos dá o nome de cada departamento e cargo pelo id',
+    );
+    $casos++;
+
     afirmarIgual('Maria da Silva', $servico->buscar(1)->nome(), 'buscar devolve o funcionário pelo id');
     $casos++;
     $ausente = capturar(static fn () => $servico->buscar(99));
@@ -80,11 +117,13 @@ function testeServico(): int
     afirmar('atualizar id ausente responde 404 antes de reclamar dos campos', $antesDaValidacao instanceof NotFoundException);
     $casos++;
 
-    $alterada = $servico->atualizar(1, dadosValidos(['nome' => 'Maria Santos', 'situacao' => 'afastado']));
+    $alterada = $servico->atualizar(1, dadosValidos([
+        'nome' => 'Maria Santos', 'situacao' => 'afastado', 'departamento_id' => '2', 'cargo_id' => '2', 'salario' => '9000',
+    ]));
     afirmarIgual(
-        ['Maria Santos', 'afastado'],
-        [$alterada->nome(), $alterada->situacao()->value],
-        'atualizar troca nome e situação, mantendo o próprio CPF e e-mail',
+        ['Maria Santos', 'afastado', 2, 2, 900_000],
+        [$alterada->nome(), $alterada->situacao()->value, $alterada->departamentoId(), $alterada->cargoId(), $alterada->salarioCentavos()],
+        'atualizar troca nome, situação, departamento, cargo e salário (dentro da nova faixa)',
     );
     $casos++;
     afirmarIgual('Maria Santos', $repositorio->buscar(1)?->nome() ?? '', 'e a alteração é gravada no repositório');
@@ -104,15 +143,21 @@ function testeServico(): int
     $casos++;
     afirmarIgual(1, $servico->listar(['situacao' => 'afastado'])->total, 'e o filtro de situação');
     $casos++;
+    afirmarIgual(
+        [1, 1],
+        [$servico->listar(['departamento_id' => '2'])->total, $servico->listar(['cargo_id' => '1'])->total],
+        'e os filtros de departamento e cargo',
+    );
+    $casos++;
     $pagina = $servico->listar(['pagina' => '2', 'por_pagina' => '1']);
     afirmarIgual([1, 2, 1, 2], [count($pagina->itens), $pagina->pagina, $pagina->porPagina, $pagina->totalPaginas()], 'e a paginação');
     $casos++;
 
     $filtrosRuins = capturar(static fn () => $servico->listar([
-        'pagina' => '0', 'por_pagina' => '101', 'situacao' => 'férias', 'busca' => ['a'],
+        'pagina' => '0', 'por_pagina' => '101', 'situacao' => 'férias', 'busca' => ['a'], 'departamento_id' => 'x', 'cargo_id' => '0',
     ]));
     afirmarIgual(
-        ['busca', 'situacao', 'pagina', 'por_pagina'],
+        ['busca', 'situacao', 'pagina', 'por_pagina', 'departamento_id', 'cargo_id'],
         array_keys($campos($filtrosRuins)),
         'parâmetros de listagem inválidos viram 422 por parâmetro',
     );

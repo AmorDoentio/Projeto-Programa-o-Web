@@ -21,11 +21,21 @@ foreach (glob(__DIR__ . '/grupos/*.php') ?: [] as $arquivo) {
     require_once $arquivo;
 }
 
-/** SQLite em memória com as mesmas migrações do container: contrato sem arquivo. */
-function bancoEmMemoria(): PDO
+/**
+ * SQLite em memória com as mesmas migrações do container: contrato sem
+ * arquivo. Já vem com dois departamentos e dois cargos (ids 1 e 2), porque
+ * todo funcionário precisa de um de cada.
+ */
+function bancoEmMemoria(bool $comCadastros = true): PDO
 {
     $pdo = App\Database\Connection::create(':memory:');
     (new App\Database\Migrator($pdo, dirname(__DIR__) . '/database/migrations'))->migrar();
+
+    if ($comCadastros) {
+        $pdo->exec("INSERT INTO departamentos (nome) VALUES ('Financeiro'), ('Tecnologia')");
+        $pdo->exec("INSERT INTO cargos (nome, salario_minimo_centavos, salario_maximo_centavos)
+                    VALUES ('Analista', 100000, 2000000), ('Gerente', 500000, 5000000)");
+    }
 
     return $pdo;
 }
@@ -38,6 +48,7 @@ $testes = [
     'serviço' => 'testeServico',
     'texto e filtro' => 'testeTexto',
     'migrações' => 'testeMigracoes',
+    'departamentos e cargos' => 'testeCadastros',
     'erros' => 'testeErros',
     'contrato: SQLite' => static fn (): int
         => contrato(new App\Repository\PdoFuncionarioRepository(bancoEmMemoria()), 'sqlite'),

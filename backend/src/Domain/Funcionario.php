@@ -18,6 +18,8 @@ final class Funcionario
         private readonly string $dataNascimento,
         private readonly string $email,
         private readonly string $telefone,
+        private readonly int $departamentoId,
+        private readonly int $cargoId,
         private readonly int $salarioCentavos,
         private readonly string $dataAdmissao,
         private readonly Situacao $situacao = Situacao::Ativo,
@@ -59,6 +61,16 @@ final class Funcionario
     public function telefone(): string
     {
         return $this->telefone;
+    }
+
+    public function departamentoId(): int
+    {
+        return $this->departamentoId;
+    }
+
+    public function cargoId(): int
+    {
+        return $this->cargoId;
     }
 
     public function salarioCentavos(): int
@@ -114,6 +126,8 @@ final class Funcionario
             $this->dataNascimento,
             $this->email,
             $this->telefone,
+            $this->departamentoId,
+            $this->cargoId,
             $this->salarioCentavos,
             $this->dataAdmissao,
             $situacao ?? $this->situacao,

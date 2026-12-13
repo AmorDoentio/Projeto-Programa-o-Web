@@ -57,15 +57,25 @@ function testeCriar(): int
             'CPF e telefone só com dígitos, salário em reais, situação ativa',
         );
         afirmarIgual(
-            ['id', 'nome', 'cpf', 'rg', 'data_nascimento', 'email', 'telefone', 'salario', 'data_admissao', 'situacao', 'data_desligamento'],
+            ['id', 'nome', 'cpf', 'rg', 'data_nascimento', 'email', 'telefone', 'departamento', 'cargo', 'salario', 'data_admissao', 'situacao', 'data_desligamento'],
             array_keys($criado),
             'com todos os campos do contrato',
+        );
+        afirmarIgual(
+            [vinculosDeTeste()['departamento'], vinculosDeTeste()['cargo'], true, true],
+            [
+                $criado['departamento']['id'] ?? 0,
+                $criado['cargo']['id'] ?? 0,
+                str_starts_with((string) ($criado['departamento']['nome'] ?? ''), 'Testes '),
+                str_starts_with((string) ($criado['cargo']['nome'] ?? ''), 'Testador '),
+            ],
+            'com departamento e cargo como {id, nome}',
         );
     } finally {
         apagar((int) ($criado['id'] ?? 0));
     }
 
-    return 5;
+    return 6;
 }
 
 function testeCriarInvalido(): int
@@ -76,7 +86,7 @@ function testeCriarInvalido(): int
     afirmarIgual(422, $resposta['status'], 'dados inválidos respondem 422');
     afirmarIgual('validation_error', $erro['code'] ?? '', 'com code validation_error');
     afirmarIgual(
-        ['nome', 'cpf', 'rg', 'data_nascimento', 'email', 'telefone', 'salario', 'data_admissao'],
+        ['nome', 'cpf', 'rg', 'data_nascimento', 'email', 'telefone', 'departamento_id', 'cargo_id', 'salario', 'data_admissao'],
         array_keys($erro['fields'] ?? []),
         'e um erro por campo',
     );

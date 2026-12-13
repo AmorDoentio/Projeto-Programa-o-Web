@@ -42,6 +42,14 @@ final class FuncionarioRepositoryEmMemoria implements FuncionarioRepository
                     return false;
                 }
 
+                if ($filtro->departamentoId !== null && $funcionario->departamentoId() !== $filtro->departamentoId) {
+                    return false;
+                }
+
+                if ($filtro->cargoId !== null && $funcionario->cargoId() !== $filtro->cargoId) {
+                    return false;
+                }
+
                 return $filtro->situacao === null || $funcionario->situacao() === $filtro->situacao;
             },
         ));
@@ -140,5 +148,137 @@ final class FuncionarioRepositoryEmMemoria implements FuncionarioRepository
         if ($mesmoEmail !== null && (int) $mesmoEmail->id() !== $ignorarId) {
             throw new PDOException('UNIQUE constraint failed: funcionarios.email', 23000);
         }
+    }
+}
+
+/**
+ * Dublês mínimos de departamentos e cargos para os testes do serviço de
+ * funcionários: o que ele usa é buscar() e todos(). As regras de exclusão e de
+ * faixa são testadas contra o SQLite (grupos/cadastros.php).
+ */
+final class DepartamentoRepositoryEmMemoria implements App\Repository\DepartamentoRepository
+{
+    /** @param array<int, App\Domain\Departamento> $itens */
+    public function __construct(private array $itens = [])
+    {
+    }
+
+    public function todos(): array
+    {
+        return array_values($this->itens);
+    }
+
+    public function buscar(int $id): ?App\Domain\Departamento
+    {
+        return $this->itens[$id] ?? null;
+    }
+
+    public function buscarPorNome(string $nome): ?App\Domain\Departamento
+    {
+        foreach ($this->itens as $item) {
+            if (strcasecmp($item->nome, $nome) === 0) {
+                return $item;
+            }
+        }
+
+        return null;
+    }
+
+    public function criar(App\Domain\Departamento $departamento): App\Domain\Departamento
+    {
+        $criado = $departamento->comId(count($this->itens) + 1);
+        $this->itens[(int) $criado->id] = $criado;
+
+        return $criado;
+    }
+
+    public function atualizar(App\Domain\Departamento $departamento): bool
+    {
+        $this->itens[(int) $departamento->id] = $departamento;
+
+        return true;
+    }
+
+    public function remover(int $id): bool
+    {
+        unset($this->itens[$id]);
+
+        return true;
+    }
+
+    public function contarFuncionarios(int $id): int
+    {
+        return 0;
+    }
+
+    public function contarAtivos(): array
+    {
+        return [];
+    }
+}
+
+final class CargoRepositoryEmMemoria implements App\Repository\CargoRepository
+{
+    /** @param array<int, App\Domain\Cargo> $itens */
+    public function __construct(private array $itens = [])
+    {
+    }
+
+    public function todos(): array
+    {
+        return array_values($this->itens);
+    }
+
+    public function buscar(int $id): ?App\Domain\Cargo
+    {
+        return $this->itens[$id] ?? null;
+    }
+
+    public function buscarPorNome(string $nome): ?App\Domain\Cargo
+    {
+        foreach ($this->itens as $item) {
+            if (strcasecmp($item->nome, $nome) === 0) {
+                return $item;
+            }
+        }
+
+        return null;
+    }
+
+    public function criar(App\Domain\Cargo $cargo): App\Domain\Cargo
+    {
+        $criado = $cargo->comId(count($this->itens) + 1);
+        $this->itens[(int) $criado->id] = $criado;
+
+        return $criado;
+    }
+
+    public function atualizar(App\Domain\Cargo $cargo): bool
+    {
+        $this->itens[(int) $cargo->id] = $cargo;
+
+        return true;
+    }
+
+    public function remover(int $id): bool
+    {
+        unset($this->itens[$id]);
+
+        return true;
+    }
+
+    public function contarFuncionarios(int $id): int
+    {
+        return 0;
+    }
+
+    public function contarAtivos(): array
+    {
+        return [];
+    }
+
+    public function contarForaDaFaixa(int $id, int $minimoCentavos, int $maximoCentavos): int
+    {
+        return 0;
     }
 }

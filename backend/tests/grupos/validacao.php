@@ -29,6 +29,8 @@ function dadosValidos(array $troca = []): array
         'data_nascimento' => '1990-05-10',
         'email' => 'maria@empresa.com.br',
         'telefone' => '(31) 98765-4321',
+        'departamento_id' => 1,
+        'cargo_id' => 1,
         'salario' => '4500.50',
         'data_admissao' => '2020-01-15',
     ];
@@ -139,6 +141,13 @@ function testeValidacao(): int
         'salário acima do teto' => [['salario' => '1000000.01'], 'salario', 'O salário deve ser de no máximo R$ 1.000.000,00.'],
         'salário booleano' => [['salario' => true], 'salario', 'O campo salario deve ser um número.'],
 
+        'sem departamento' => [['departamento_id' => ''], 'departamento_id', 'Selecione o departamento.'],
+        'departamento zero' => [['departamento_id' => 0], 'departamento_id', 'O departamento informado é inválido.'],
+        'departamento com texto' => [['departamento_id' => 'TI'], 'departamento_id', 'O departamento informado é inválido.'],
+        'sem cargo' => [['cargo_id' => null], 'cargo_id', 'Selecione o cargo.'],
+        'cargo negativo' => [['cargo_id' => -3], 'cargo_id', 'O cargo informado é inválido.'],
+        'cargo decimal' => [['cargo_id' => 1.5], 'cargo_id', 'O cargo informado é inválido.'],
+
         'admissão vazia' => [['data_admissao' => ''], 'data_admissao', 'A data de admissão é obrigatória.'],
         'admissão inválida' => [['data_admissao' => '2020-13-01'], 'data_admissao', 'A data de admissão é inválida. Use o formato AAAA-MM-DD.'],
         'admissão no futuro' => [['data_admissao' => '2025-06-16'], 'data_admissao', 'A data de admissão não pode estar no futuro.'],
@@ -160,6 +169,7 @@ function testeValidacao(): int
         'telefone fixo' => ['telefone' => '(11) 3456-7890'],
         'telefone só com dígitos' => ['telefone' => '11987654321'],
         'situação afastado' => ['situacao' => 'afastado'],
+        'ids de departamento e cargo como texto (vindos de um select)' => ['departamento_id' => '2', 'cargo_id' => '7'],
         'e-mail com subdomínio e +' => ['email' => 'maria.silva+rh@mail.empresa.com.br'],
         "nome com apóstrofo (D'Ávila)" => ['nome' => "D'Ávila Souza"],
         'nome abreviado' => ['nome' => 'J. R. Tolkien'],
@@ -203,7 +213,7 @@ function testeValidacao(): int
 
     $tudoErrado = $validador->validar([]);
     afirmarIgual(
-        ['nome', 'cpf', 'rg', 'data_nascimento', 'email', 'telefone', 'salario', 'data_admissao'],
+        ['nome', 'cpf', 'rg', 'data_nascimento', 'email', 'telefone', 'departamento_id', 'cargo_id', 'salario', 'data_admissao'],
         array_keys($tudoErrado->erros()),
         'corpo vazio devolve um erro por campo obrigatório (a situação tem padrão)',
     );

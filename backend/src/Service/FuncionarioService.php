@@ -11,6 +11,8 @@ use App\Domain\Situacao;
 use App\Exception\ConflitoException;
 use App\Exception\NotFoundException;
 use App\Exception\ValidationException;
+use App\Repository\CargoRepository;
+use App\Repository\DepartamentoRepository;
 use App\Repository\FiltroFuncionarios;
 use App\Repository\FuncionarioRepository;
 use App\Repository\Pagina;
@@ -34,7 +36,29 @@ final class FuncionarioService
     public function __construct(
         private readonly FuncionarioRepository $repository,
         private readonly FuncionarioValidatorInterface $validator,
+        private readonly DepartamentoRepository $departamentos,
+        private readonly CargoRepository $cargos,
     ) {
+    }
+
+    /**
+     * Nomes de departamentos e cargos por id, para a resposta da API mostrar
+     * "Financeiro" e não só o número. As duas tabelas são pequenas.
+     *
+     * @return array{departamentos: array<int, string>, cargos: array<int, string>}
+     */
+    public function rotulos(): array
+    {
+        $nomes = static fn (array $itens): array => array_column(
+            array_map(static fn (object $item): array => [$item->id, $item->nome], $itens),
+            1,
+            0,
+        );
+
+        return [
+            'departamentos' => $nomes($this->departamentos->todos()),
+            'cargos' => $nomes($this->cargos->todos()),
+        ];
     }
 
     /**
@@ -167,11 +191,37 @@ final class FuncionarioService
             );
         }
 
+        $departamentoId = $this->filtroDeId($parametros, 'departamento_id', $erros, 'O departamento do filtro é inválido.');
+        $cargoId = $this->filtroDeId($parametros, 'cargo_id', $erros, 'O cargo do filtro é inválido.');
+
         if ($erros !== []) {
             throw new ValidationException($erros);
         }
 
-        return new FiltroFuncionarios(trim($busca), $situacao, (int) $pagina, (int) $porPagina);
+        return new FiltroFuncionarios(trim($busca), $situacao, (int) $pagina, (int) $porPagina, $departamentoId, $cargoId);
+    }
+
+    /**
+     * @param array<string, mixed>  $parametros
+     * @param array<string, string> $erros
+     */
+    private function filtroDeId(array $parametros, string $campo, array &$erros, string $mensagem): ?int
+    {
+        $valor = $parametros[$campo] ?? '';
+
+        if ($valor === '') {
+            return null;
+        }
+
+        $id = $this->inteiro($valor);
+
+        if ($id === null || $id < 1) {
+            $erros[$campo] = $mensagem;
+
+            return null;
+        }
+
+        return $id;
     }
 
     private function inteiro(mixed $valor): ?int
@@ -205,11 +255,43 @@ final class FuncionarioService
             $resultado = $resultado->comErro('email', self::MENSAGEM_EMAIL_DUPLICADO);
         }
 
+        $resultado = $this->validarVinculos($resultado);
+
         if (!$resultado->valido()) {
             throw new ValidationException($resultado->erros());
         }
 
         return $normalizados;
+    }
+
+    /**
+     * Departamento e cargo precisam existir, e o salário precisa caber na
+     * faixa do cargo. Só confere o que o validador já aceitou no formato.
+     */
+    private function validarVinculos(\App\Domain\ValidationResult $resultado): \App\Domain\ValidationResult
+    {
+        $erros = $resultado->erros();
+        $dados = $resultado->dados();
+
+        if (!isset($erros['departamento_id']) && $this->departamentos->buscar($dados['departamento_id']) === null) {
+            $resultado = $resultado->comErro('departamento_id', 'O departamento selecionado não existe.');
+        }
+
+        if (isset($erros['cargo_id'])) {
+            return $resultado;
+        }
+
+        $cargo = $this->cargos->buscar($dados['cargo_id']);
+
+        if ($cargo === null) {
+            return $resultado->comErro('cargo_id', 'O cargo selecionado não existe.');
+        }
+
+        if (!isset($erros['salario']) && !$cargo->aceitaSalario($dados['salario_centavos'])) {
+            $resultado = $resultado->comErro('salario', $cargo->mensagemDeFaixa());
+        }
+
+        return $resultado;
     }
 
     private function pertenceAOutro(?Funcionario $encontrado, ?int $idIgnorado): bool
@@ -230,6 +312,8 @@ final class FuncionarioService
             $dados['data_nascimento'],
             $dados['email'],
             $dados['telefone'],
+            $dados['departamento_id'],
+            $dados['cargo_id'],
             $dados['salario_centavos'],
             $dados['data_admissao'],
             Situacao::from($dados['situacao']),

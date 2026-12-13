@@ -68,6 +68,42 @@ function cpfNovo(): string
     return $base . $primeiro . digitoVerificador($base . $primeiro);
 }
 
+/** Sufixo aleatório só com letras, para nomes inéditos de cadastros. */
+function marcaNova(): string
+{
+    return ucfirst(strtr(bin2hex(random_bytes(4)), '0123456789', 'ghijklmnop'));
+}
+
+/**
+ * Departamento e cargo de apoio, criados uma vez por execução: todo
+ * funcionário precisa de um de cada. A faixa do cargo (R$ 1.000 a R$ 20.000)
+ * cobre o salário padrão dos testes.
+ *
+ * @return array{departamento: int, cargo: int}
+ */
+function vinculosDeTeste(): array
+{
+    static $vinculos = null;
+
+    if ($vinculos === null) {
+        $marca = marcaNova();
+        $departamento = corpo(api('POST', '/departamentos', ['nome' => "Testes $marca"]))['data']['id'] ?? 0;
+        $cargo = corpo(api('POST', '/cargos', [
+            'nome' => "Testador $marca",
+            'salario_minimo' => '1000.00',
+            'salario_maximo' => '20000.00',
+        ]))['data']['id'] ?? 0;
+
+        if ($departamento === 0 || $cargo === 0) {
+            throw new FalhaDeTeste('não consegui criar o departamento e o cargo de apoio');
+        }
+
+        $vinculos = ['departamento' => (int) $departamento, 'cargo' => (int) $cargo];
+    }
+
+    return $vinculos;
+}
+
 /**
  * Funcionário completo e válido, com CPF e e-mail inéditos.
  *
@@ -83,6 +119,8 @@ function funcionario(array $troca = []): array
         'data_nascimento' => '1990-05-10',
         'email' => 'teste.' . bin2hex(random_bytes(6)) . '@empresa.com.br',
         'telefone' => '(31) 98765-4321',
+        'departamento_id' => vinculosDeTeste()['departamento'],
+        'cargo_id' => vinculosDeTeste()['cargo'],
         'salario' => '4500.50',
         'data_admissao' => '2020-01-15',
     ];

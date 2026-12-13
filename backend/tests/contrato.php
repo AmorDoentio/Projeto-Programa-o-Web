@@ -11,7 +11,9 @@ use App\Repository\FuncionarioRepository;
 /**
  * Funcionário de teste com tudo preenchido; $troca muda só o que o caso precisa.
  *
- * @param array<string, mixed> $troca nome, cpf, email, situacao, data_desligamento
+ * Departamento 1 e cargo 1 (faixa larga) existem em bancoEmMemoria().
+ *
+ * @param array<string, mixed> $troca nome, cpf, email, situacao, data_desligamento...
  */
 function funcionarioDeTeste(array $troca = []): Funcionario
 {
@@ -23,6 +25,8 @@ function funcionarioDeTeste(array $troca = []): Funcionario
         $troca['data_nascimento'] ?? '1990-05-10',
         $troca['email'] ?? 'maria@empresa.com.br',
         $troca['telefone'] ?? '31987654321',
+        $troca['departamento_id'] ?? 1,
+        $troca['cargo_id'] ?? 1,
         $troca['salario_centavos'] ?? 450_050,
         $troca['data_admissao'] ?? '2020-01-15',
         $troca['situacao'] ?? Situacao::Ativo,
@@ -55,10 +59,10 @@ function contrato(FuncionarioRepository $repositorio, string $onde): int
 
     $lido = $repositorio->buscar((int) $maria->id());
     afirmarIgual(
-        ['Maria da Silva', '11144477735', 'MG-1234', '1990-05-10', 'maria@empresa.com.br', '31987654321', 450_050, '2020-01-15', 'ativo', null],
+        ['Maria da Silva', '11144477735', 'MG-1234', '1990-05-10', 'maria@empresa.com.br', '31987654321', 1, 1, 450_050, '2020-01-15', 'ativo', null],
         $lido === null ? [] : [
             $lido->nome(), $lido->cpf()->digitos(), $lido->rg(), $lido->dataNascimento(), $lido->email(),
-            $lido->telefone(), $lido->salarioCentavos(), $lido->dataAdmissao(), $lido->situacao()->value,
+            $lido->telefone(), $lido->departamentoId(), $lido->cargoId(), $lido->salarioCentavos(), $lido->dataAdmissao(), $lido->situacao()->value,
             $lido->dataDesligamento(),
         ],
         "[$onde] buscar devolve todos os campos como foram gravados",
@@ -83,10 +87,10 @@ function contrato(FuncionarioRepository $repositorio, string $onde): int
 
     $repositorio->criar(funcionarioDeTeste([
         'nome' => 'Zeca Prado', 'cpf' => '52998224725', 'email' => 'zeca@empresa.com.br',
-        'situacao' => Situacao::Afastado,
+        'situacao' => Situacao::Afastado, 'departamento_id' => 2,
     ]));
     $repositorio->criar(funcionarioDeTeste([
-        'nome' => 'ana Clara', 'cpf' => '12345678909', 'email' => 'ana@empresa.com.br',
+        'nome' => 'ana Clara', 'cpf' => '12345678909', 'email' => 'ana@empresa.com.br', 'cargo_id' => 2,
     ]));
     $repositorio->criar(funcionarioDeTeste([
         'nome' => 'Álvaro Júnior', 'cpf' => '39053344705', 'email' => 'alvaro@empresa.com.br',
@@ -126,6 +130,25 @@ function contrato(FuncionarioRepository $repositorio, string $onde): int
         ['Zeca Prado'],
         $nomes($repositorio->listar(new FiltroFuncionarios('', Situacao::Afastado))->itens),
         "[$onde] o filtro de situação traz só os afastados",
+    );
+    $casos++;
+
+    afirmarIgual(
+        ['Zeca Prado'],
+        $nomes($repositorio->listar(new FiltroFuncionarios('', null, 1, 10, 2))->itens),
+        "[$onde] o filtro de departamento traz só os do departamento",
+    );
+    $casos++;
+    afirmarIgual(
+        ['ana Clara'],
+        $nomes($repositorio->listar(new FiltroFuncionarios('', null, 1, 10, null, 2))->itens),
+        "[$onde] o filtro de cargo traz só os do cargo",
+    );
+    $casos++;
+    afirmarIgual(
+        [1, 2],
+        [$repositorio->buscar(3)?->departamentoId(), $repositorio->buscar(3)?->cargoId()],
+        "[$onde] departamento e cargo são gravados e lidos de volta",
     );
     $casos++;
 

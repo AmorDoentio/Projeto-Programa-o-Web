@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App;
 
 use App\Config\Config;
+use App\Controller\CargoController;
+use App\Controller\DepartamentoController;
 use App\Controller\FuncionarioController;
 use App\Database\Connection;
 use App\Domain\FuncionarioValidator;
@@ -14,8 +16,13 @@ use App\Http\ErrorHandler;
 use App\Http\Request;
 use App\Http\Response;
 use App\Http\Router;
+use App\Repository\PdoCargoRepository;
+use App\Repository\PdoDepartamentoRepository;
 use App\Repository\PdoFuncionarioRepository;
+use App\Service\CargoService;
+use App\Service\DepartamentoService;
 use App\Service\FuncionarioService;
+use PDO;
 use Throwable;
 
 /**
@@ -85,11 +92,15 @@ final class Bootstrap
     {
         $router = new Router();
 
-        // A fábrica adia a criação do controller (e da conexão PDO) até que
-        // uma rota de /funcionarios seja realmente despachada.
+        // As fábricas adiam a criação do controller (e da conexão PDO) até
+        // que uma rota dele seja realmente despachada.
         Routes::register(
             $router,
             fn (): FuncionarioController => new FuncionarioController($this->funcionarioService()),
+            fn (): DepartamentoController => new DepartamentoController(
+                new DepartamentoService(new PdoDepartamentoRepository($this->pdo())),
+            ),
+            fn (): CargoController => new CargoController(new CargoService(new PdoCargoRepository($this->pdo()))),
         );
 
         return $router;
@@ -97,8 +108,18 @@ final class Bootstrap
 
     private function funcionarioService(): FuncionarioService
     {
-        $pdo = Connection::create(Config::dbPath());
+        $pdo = $this->pdo();
 
-        return new FuncionarioService(new PdoFuncionarioRepository($pdo), new FuncionarioValidator());
+        return new FuncionarioService(
+            new PdoFuncionarioRepository($pdo),
+            new FuncionarioValidator(),
+            new PdoDepartamentoRepository($pdo),
+            new PdoCargoRepository($pdo),
+        );
+    }
+
+    private function pdo(): PDO
+    {
+        return Connection::create(Config::dbPath());
     }
 }

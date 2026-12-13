@@ -32,11 +32,12 @@ function testeRotas(): int
 
     $router = new Router();
 
-    Routes::register($router, static function () use (&$construcoes): never {
+    $fabrica = static function () use (&$construcoes): never {
         $construcoes++;
 
         throw new RuntimeException('a fábrica não deveria ser chamada');
-    });
+    };
+    Routes::register($router, $fabrica, $fabrica, $fabrica);
 
     $health = $router->dispatch(pedidoDeTeste('GET', '/health'));
     afirmarIgual(200, $health->status, '/health responde 200');
@@ -97,6 +98,12 @@ function testeRotas(): int
         ['POST', 'OPTIONS'],
         $router->methodsFor('/funcionarios/7/desligamento'),
         'o desligamento só aceita POST',
+    );
+    $casos++;
+    afirmarIgual(
+        [['GET', 'POST', 'HEAD', 'OPTIONS'], ['GET', 'PUT', 'DELETE', 'HEAD', 'OPTIONS']],
+        [$router->methodsFor('/departamentos'), $router->methodsFor('/cargos/3')],
+        'departamentos e cargos têm as rotas de um cadastro',
     );
     $casos++;
     afirmarIgual([], $router->methodsFor('/nao-existe'), 'caminho inexistente não tem verbos');

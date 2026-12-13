@@ -12,7 +12,7 @@ use PDO;
 
 final class PdoFuncionarioRepository implements FuncionarioRepository
 {
-    private const COLUNAS = 'id, nome, cpf, rg, data_nascimento, email, telefone, salario_centavos,'
+    private const COLUNAS = 'id, nome, cpf, rg, data_nascimento, email, telefone, departamento_id, cargo_id, salario_centavos,'
         . ' data_admissao, situacao, data_desligamento';
 
     public function __construct(private readonly PDO $pdo)
@@ -68,10 +68,11 @@ final class PdoFuncionarioRepository implements FuncionarioRepository
     {
         $statement = $this->pdo->prepare(
             'INSERT INTO funcionarios
-                (nome, nome_busca, cpf, rg, data_nascimento, email, telefone, salario_centavos,
-                 data_admissao, situacao, data_desligamento)
+                (nome, nome_busca, cpf, rg, data_nascimento, email, telefone, departamento_id, cargo_id,
+                 salario_centavos, data_admissao, situacao, data_desligamento)
              VALUES
-                (:nome, :nome_busca, :cpf, :rg, :data_nascimento, :email, :telefone, :salario_centavos,
+                (:nome, :nome_busca, :cpf, :rg, :data_nascimento, :email, :telefone, :departamento_id, :cargo_id,
+                 :salario_centavos,
                  :data_admissao, :situacao, :data_desligamento)',
         );
 
@@ -91,6 +92,8 @@ final class PdoFuncionarioRepository implements FuncionarioRepository
                     data_nascimento = :data_nascimento,
                     email = :email,
                     telefone = :telefone,
+                    departamento_id = :departamento_id,
+                    cargo_id = :cargo_id,
                     salario_centavos = :salario_centavos,
                     data_admissao = :data_admissao,
                     situacao = :situacao,
@@ -113,7 +116,7 @@ final class PdoFuncionarioRepository implements FuncionarioRepository
     }
 
     /**
-     * @return array{0: string, 1: array<string, string>}
+     * @return array{0: string, 1: array<string, int|string>}
      */
     private function condicoes(FiltroFuncionarios $filtro): array
     {
@@ -126,6 +129,16 @@ final class PdoFuncionarioRepository implements FuncionarioRepository
         } elseif ($filtro->buscaPorCpf() !== '') {
             $condicoes[] = 'cpf LIKE :cpf';
             $parametros['cpf'] = '%' . $filtro->buscaPorCpf() . '%';
+        }
+
+        if ($filtro->departamentoId !== null) {
+            $condicoes[] = 'departamento_id = :departamento_id';
+            $parametros['departamento_id'] = $filtro->departamentoId;
+        }
+
+        if ($filtro->cargoId !== null) {
+            $condicoes[] = 'cargo_id = :cargo_id';
+            $parametros['cargo_id'] = $filtro->cargoId;
         }
 
         if ($filtro->situacao !== null) {
@@ -164,6 +177,8 @@ final class PdoFuncionarioRepository implements FuncionarioRepository
             'data_nascimento' => $funcionario->dataNascimento(),
             'email' => $funcionario->email(),
             'telefone' => $funcionario->telefone(),
+            'departamento_id' => $funcionario->departamentoId(),
+            'cargo_id' => $funcionario->cargoId(),
             'salario_centavos' => $funcionario->salarioCentavos(),
             'data_admissao' => $funcionario->dataAdmissao(),
             'situacao' => $funcionario->situacao()->value,
@@ -184,6 +199,8 @@ final class PdoFuncionarioRepository implements FuncionarioRepository
             (string) $row['data_nascimento'],
             (string) $row['email'],
             (string) $row['telefone'],
+            (int) $row['departamento_id'],
+            (int) $row['cargo_id'],
             (int) $row['salario_centavos'],
             (string) $row['data_admissao'],
             Situacao::from((string) $row['situacao']),

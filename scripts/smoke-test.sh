@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
 # Teste de fumaça (smoke test) da Gestão de Funcionários, sem depender de jq.
-# Cria um funcionário de teste e o exclui no fim: o banco fica como estava.
+# Cria um departamento, um cargo e um funcionário de teste e exclui os três
+# no fim: o banco fica como estava.
 # Uso: ./scripts/smoke-test.sh
 # Variáveis opcionais: API_URL (padrão http://localhost:8081),
 #                      FRONTEND_URL (padrão http://localhost:8080)
@@ -65,10 +66,36 @@ verificar_status 'Header Access-Control-Allow-Origin' \
   'access-control-allow-origin: http://localhost:8080' \
   "$(echo "$cabecalho" | tr '[:upper:]' '[:lower:]')"
 
-echo "== 4. Cadastro (POST) =="
+extrair_id() {
+  printf '%s' "$1" | sed -n 's/^{"data":{"id":\([0-9]*\).*/\1/p'
+}
+
+echo "== 4. Departamento e cargo de teste =="
+marca="Fumaca $RANDOM$RANDOM"
+resposta=$(curl -s -w '\n%{http_code}' -X POST "$API_URL/departamentos" \
+  -H 'Content-Type: application/json' -d "{\"nome\":\"Depto $marca\"}")
+verificar_status 'POST /departamentos' '201' "$(echo "$resposta" | tail -n 1)"
+departamento_id=$(extrair_id "$(echo "$resposta" | sed '$d')")
+
+resposta=$(curl -s -w '\n%{http_code}' -X POST "$API_URL/cargos" \
+  -H 'Content-Type: application/json' \
+  -d "{\"nome\":\"Cargo $marca\",\"salario_minimo\":\"3000\",\"salario_maximo\":\"6000\"}")
+verificar_status 'POST /cargos' '201' "$(echo "$resposta" | tail -n 1)"
+cargo_id=$(extrair_id "$(echo "$resposta" | sed '$d')")
+
+if [ -z "$departamento_id" ] || [ -z "$cargo_id" ]; then
+  echo '  [FALHA] não consegui criar o departamento e o cargo de teste'
+  exit 1
+fi
+
+status=$(status_http -X POST "$API_URL/departamentos" -H 'Content-Type: application/json' \
+  -d "{\"nome\":\"DEPTO $marca\"}")
+verificar_status 'POST /departamentos (nome repetido)' '422' "$status"
+
+echo "== 5. Cadastro de funcionário (POST) =="
 cpf=$(gerar_cpf_valido)
 email="fumaca.$cpf@empresa.com.br"
-payload=$(printf '{"nome":"Maria da Silva","cpf":"%s","rg":"12.345.678-9","data_nascimento":"1990-05-10","email":"%s","telefone":"(31) 98765-4321","salario":"4500.50","data_admissao":"2020-01-15"}' "$cpf" "$email")
+payload=$(printf '{"nome":"Maria da Silva","cpf":"%s","rg":"12.345.678-9","data_nascimento":"1990-05-10","email":"%s","telefone":"(31) 98765-4321","departamento_id":%s,"cargo_id":%s,"salario":"4500.50","data_admissao":"2020-01-15"}' "$cpf" "$email" "$departamento_id" "$cargo_id")
 
 resposta=$(curl -s -w '\n%{http_code}' -X POST "$API_URL/funcionarios" \
   -H 'Content-Type: application/json' -d "$payload")
@@ -76,7 +103,7 @@ status=$(echo "$resposta" | tail -n 1)
 corpo=$(echo "$resposta" | sed '$d')
 verificar_status 'POST /funcionarios' '201' "$status"
 
-id=$(printf '%s' "$corpo" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
+id=$(extrair_id "$corpo")
 if [ -n "$id" ]; then
   echo "  [OK]   id retornado: $id"
 else
@@ -85,16 +112,23 @@ else
   exit 1
 fi
 
-echo "== 5. CPF duplicado deve ser rejeitado =="
+echo "== 6. CPF duplicado e salário fora da faixa devem ser rejeitados =="
 status=$(status_http -X POST "$API_URL/funcionarios" -H 'Content-Type: application/json' -d "$payload")
 verificar_status 'POST /funcionarios (CPF repetido)' '422' "$status"
 
-echo "== 6. CPF inválido deve ser rejeitado =="
+fora_da_faixa=$(printf '%s' "$payload" | sed "s/$cpf/$(gerar_cpf_valido)/; s/fumaca\./outro./; s/\"4500.50\"/\"9000\"/")
+status=$(status_http -X POST "$API_URL/funcionarios" -H 'Content-Type: application/json' -d "$fora_da_faixa")
+verificar_status 'POST /funcionarios (salário fora da faixa do cargo)' '422' "$status"
+
+status=$(status_http -X DELETE "$API_URL/departamentos/$departamento_id")
+verificar_status "DELETE /departamentos/$departamento_id (com funcionário)" '409' "$status"
+
+echo "== 7. CPF inválido deve ser rejeitado =="
 status=$(status_http -X POST "$API_URL/funcionarios" -H 'Content-Type: application/json' \
-  -d '{"nome":"Joao Souza","cpf":"111.111.111-11","rg":"MG-1234567","data_nascimento":"1990-05-10","email":"joao@empresa.com.br","telefone":"(31) 98765-4321","salario":"3000","data_admissao":"2020-01-15"}')
+  -d '{"nome":"Joao Souza","cpf":"111.111.111-11","rg":"MG-1234567","data_nascimento":"1990-05-10","email":"joao@empresa.com.br","telefone":"(31) 98765-4321","departamento_id":'"$departamento_id"',"cargo_id":'"$cargo_id"',"salario":"3000","data_admissao":"2020-01-15"}')
 verificar_status 'POST /funcionarios (CPF inválido)' '422' "$status"
 
-echo "== 7. Listagem, busca e filtro (GET) =="
+echo "== 8. Listagem, busca e filtro (GET) =="
 status=$(status_http "$API_URL/funcionarios")
 verificar_status 'GET /funcionarios' '200' "$status"
 
@@ -107,8 +141,8 @@ verificar_status 'GET /funcionarios?situacao=invalida' '422' "$status"
 status=$(status_http "$API_URL/funcionarios/$id")
 verificar_status "GET /funcionarios/$id" '200' "$status"
 
-echo "== 8. Atualização (PUT) =="
-atualizado=$(printf '{"nome":"Maria da Silva Santos","cpf":"%s","rg":"12.345.678-9","data_nascimento":"1990-05-10","email":"%s","telefone":"(31) 98765-4321","salario":"4800","data_admissao":"2020-01-15","situacao":"afastado"}' "$cpf" "$email")
+echo "== 9. Atualização (PUT) =="
+atualizado=$(printf '{"nome":"Maria da Silva Santos","cpf":"%s","rg":"12.345.678-9","data_nascimento":"1990-05-10","email":"%s","telefone":"(31) 98765-4321","departamento_id":%s,"cargo_id":%s,"salario":"4800","data_admissao":"2020-01-15","situacao":"afastado"}' "$cpf" "$email" "$departamento_id" "$cargo_id")
 resposta=$(curl -s -w '\n%{http_code}' -X PUT "$API_URL/funcionarios/$id" \
   -H 'Content-Type: application/json' -d "$atualizado")
 status=$(echo "$resposta" | tail -n 1)
@@ -130,7 +164,7 @@ status=$(status_http -X PUT "$API_URL/funcionarios/999999" \
   -H 'Content-Type: application/json' -d "$atualizado")
 verificar_status 'PUT /funcionarios/999999 (id inexistente)' '404' "$status"
 
-echo "== 9. Remoção (DELETE) =="
+echo "== 10. Remoção (DELETE) =="
 status=$(status_http -X DELETE "$API_URL/funcionarios/$id")
 verificar_status "DELETE /funcionarios/$id" '204' "$status"
 
@@ -140,7 +174,13 @@ verificar_status "DELETE /funcionarios/$id (já removido)" '404' "$status"
 status=$(status_http "$API_URL/funcionarios/$id")
 verificar_status "GET /funcionarios/$id após exclusão" '404' "$status"
 
-echo "== 10. Método não permitido (405 + Allow) =="
+status=$(status_http -X DELETE "$API_URL/departamentos/$departamento_id")
+verificar_status "DELETE /departamentos/$departamento_id (sem vínculos)" '204' "$status"
+
+status=$(status_http -X DELETE "$API_URL/cargos/$cargo_id")
+verificar_status "DELETE /cargos/$cargo_id (sem vínculos)" '204' "$status"
+
+echo "== 11. Método não permitido (405 + Allow) =="
 cabecalhos=$(curl -s -o /dev/null -D - -X PATCH "$API_URL/funcionarios" \
   -H 'Content-Type: application/json' -d '{}' | tr -d '\r')
 status=$(printf '%s\n' "$cabecalhos" | head -n 1 | awk '{print $2}')
@@ -154,7 +194,7 @@ else
   falhas=$((falhas + 1))
 fi
 
-echo "== 11. Rota inexistente =="
+echo "== 12. Rota inexistente =="
 status=$(status_http "$API_URL/nao-existe")
 verificar_status 'GET /nao-existe' '404' "$status"
 

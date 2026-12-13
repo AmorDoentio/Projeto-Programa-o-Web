@@ -8,7 +8,8 @@ use App\Domain\Situacao;
 use App\Domain\Texto;
 
 /**
- * Critérios da listagem: busca por nome ou CPF, situação e página.
+ * Critérios da listagem: busca por nome ou CPF, situação, departamento,
+ * cargo e página.
  *
  * A busca com letras procura no nome, sem diferenciar acentos nem
  * maiúsculas ("jose" acha "José"). A busca só com números (e máscara)
@@ -24,6 +25,8 @@ final class FiltroFuncionarios
         public readonly ?Situacao $situacao = null,
         public readonly int $pagina = 1,
         public readonly int $porPagina = self::POR_PAGINA_PADRAO,
+        public readonly ?int $departamentoId = null,
+        public readonly ?int $cargoId = null,
     ) {
     }
 
