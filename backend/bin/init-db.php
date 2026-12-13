@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Config\Config;
 use App\Database\Connection;
+use App\Database\Migrator;
 
 require dirname(__DIR__) . '/src/autoload.php';
 
@@ -15,13 +16,10 @@ if (!is_dir($dbDir) && !mkdir($dbDir, 0775, true) && !is_dir($dbDir)) {
     exit(1);
 }
 
-$schema = file_get_contents(dirname(__DIR__) . '/database/schema.sql');
+$migrator = new Migrator(Connection::create($dbPath), dirname(__DIR__) . '/database/migrations');
 
-if ($schema === false) {
-    fwrite(STDERR, "[init-db] Arquivo database/schema.sql não encontrado." . PHP_EOL);
-    exit(1);
+foreach ($migrator->migrar() as $aplicada) {
+    fwrite(STDOUT, sprintf("[init-db] Migração aplicada: %s%s", $aplicada, PHP_EOL));
 }
 
-Connection::create($dbPath)->exec($schema);
-
-fwrite(STDOUT, sprintf("[init-db] Banco pronto em %s%s", $dbPath, PHP_EOL));
+fwrite(STDOUT, sprintf("[init-db] Banco pronto em %s (versão %d)%s", $dbPath, $migrator->versaoAtual(), PHP_EOL));

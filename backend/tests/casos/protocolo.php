@@ -19,7 +19,7 @@ function testeRotaInexistente(): int
 
 function testeMetodoNaoPermitido(): int
 {
-    $resposta = api('PUT', '/pessoas', pessoa());
+    $resposta = api('PUT', '/funcionarios', funcionario());
 
     afirmarIgual(405, $resposta['status'], 'verbo não suportado na rota responde 405');
     afirmarContem('GET', $resposta['cabecalhos']['allow'] ?? '', 'com os verbos aceitos no Allow');
@@ -29,7 +29,7 @@ function testeMetodoNaoPermitido(): int
 
 function testeJsonInvalido(): int
 {
-    $resposta = requisitar(URL . '/pessoas', 'POST', '{"nome":', [
+    $resposta = requisitar(URL . '/funcionarios', 'POST', '{"nome":', [
         'Content-Type' => 'application/json',
     ]);
 
@@ -41,7 +41,7 @@ function testeJsonInvalido(): int
 
 function testeTipoDeConteudo(): int
 {
-    $resposta = requisitar(URL . '/pessoas', 'POST', '{"nome":"x"}', [
+    $resposta = requisitar(URL . '/funcionarios', 'POST', '{"nome":"x"}', [
         'Content-Type' => 'text/plain',
     ]);
 
@@ -57,7 +57,7 @@ function testeTipoDeConteudo(): int
         'e a mensagem ensina o cabeçalho certo',
     );
 
-    $semCorpo = requisitar(URL . '/pessoas', 'POST', null);
+    $semCorpo = requisitar(URL . '/funcionarios', 'POST', null);
 
     afirmarIgual(
         415,
@@ -71,7 +71,7 @@ function testeTipoDeConteudo(): int
 function testeTipoDeConteudoSemCaixa(): int
 {
     // O nome do tipo é case-insensitive (RFC 9110); "Application/JSON" vale.
-    $resposta = requisitar(URL . '/pessoas', 'POST', '{"nome":', [
+    $resposta = requisitar(URL . '/funcionarios', 'POST', '{"nome":', [
         'Content-Type' => 'Application/JSON; charset=UTF-8',
     ]);
 
@@ -92,7 +92,7 @@ function testeTipoDeConteudoSemCaixa(): int
 function testeIdNaoNumerico(): int
 {
     // A rota declara {id:int}: o valor não numérico nem chega ao controller.
-    foreach (['/pessoas/abc', '/pessoas/1abc', '/pessoas/12.5'] as $caminho) {
+    foreach (['/funcionarios/abc', '/funcionarios/1abc', '/funcionarios/12.5'] as $caminho) {
         $resposta = api('GET', $caminho);
 
         afirmarIgual(404, $resposta['status'], "$caminho responde 404");
@@ -103,13 +103,13 @@ function testeIdNaoNumerico(): int
         );
     }
 
-    $inexistente = api('GET', '/pessoas/999999');
+    $inexistente = api('GET', '/funcionarios/999999');
 
     afirmarIgual(404, $inexistente['status'], 'id numérico inexistente responde 404');
     afirmarIgual(
         'not_found',
         corpo($inexistente)['error']['code'] ?? '',
-        'mas com not_found: a rota casou, a pessoa é que não existe',
+        'mas com not_found: a rota casou, o funcionário é que não existe',
     );
 
     return 7;
@@ -117,12 +117,12 @@ function testeIdNaoNumerico(): int
 
 function testeCors(): int
 {
-    $preflight = requisitar(URL . '/pessoas', 'OPTIONS', null, [
+    $preflight = requisitar(URL . '/funcionarios', 'OPTIONS', null, [
         'Origin' => ORIGEM,
         'Access-Control-Request-Method' => 'PUT',
     ]);
-    $permitida = api('GET', '/pessoas', null, ['Origin' => ORIGEM]);
-    $estranha = api('GET', '/pessoas', null, ['Origin' => 'http://invasor.example']);
+    $permitida = api('GET', '/funcionarios', null, ['Origin' => ORIGEM]);
+    $estranha = api('GET', '/funcionarios', null, ['Origin' => 'http://invasor.example']);
 
     afirmarIgual(204, $preflight['status'], 'preflight responde 204');
     afirmarIgual(
@@ -161,7 +161,7 @@ function testeConteudoJson(): int
 /** Defeito 11: OPTIONS só para caminhos que existem, com Allow. */
 function testeOpcoes(): int
 {
-    $existente = requisitar(URL . '/pessoas', 'OPTIONS', null);
+    $existente = requisitar(URL . '/funcionarios', 'OPTIONS', null);
     afirmarIgual(204, $existente['status'], 'OPTIONS em rota existente responde 204');
     afirmarIgual('GET, POST, HEAD, OPTIONS', $existente['cabecalhos']['allow'] ?? '', 'com os verbos no Allow');
 
@@ -185,11 +185,11 @@ function testeHead(): int
 /** Defeito 5: corpo que é lista ou valor solto não passa por "objeto vazio". */
 function testeCorpoNaoObjeto(): int
 {
-    $lista = requisitar(URL . '/pessoas', 'POST', '[1,2]', ['Content-Type' => 'application/json']);
+    $lista = requisitar(URL . '/funcionarios', 'POST', '[1,2]', ['Content-Type' => 'application/json']);
     afirmarIgual(400, $lista['status'], 'lista JSON no corpo responde 400');
     afirmarContem('objeto JSON', corpo($lista)['error']['message'] ?? '', 'explicando que o corpo deve ser objeto');
 
-    $numero = requisitar(URL . '/pessoas', 'POST', '42', ['Content-Type' => 'application/json']);
+    $numero = requisitar(URL . '/funcionarios', 'POST', '42', ['Content-Type' => 'application/json']);
     afirmarIgual(400, $numero['status'], 'número solto no corpo responde 400');
 
     return 3;
@@ -198,17 +198,17 @@ function testeCorpoNaoObjeto(): int
 /** Defeito 8: atrás do proxy, o Location leva o prefixo /api. */
 function testeLocationComPrefixo(): int
 {
-    $resposta = api('POST', '/pessoas', pessoa(), ['X-Forwarded-Prefix' => '/api']);
+    $resposta = api('POST', '/funcionarios', funcionario(), ['X-Forwarded-Prefix' => '/api']);
     $id = (int) (corpo($resposta)['data']['id'] ?? 0);
 
     try {
         afirmarIgual(201, $resposta['status'], 'cadastro atrás do proxy responde 201');
-        afirmarIgual('/api/pessoas/' . $id, $resposta['cabecalhos']['location'] ?? '', 'Location com o prefixo do proxy');
+        afirmarIgual('/api/funcionarios/' . $id, $resposta['cabecalhos']['location'] ?? '', 'Location com o prefixo do proxy');
 
-        $malicioso = api('POST', '/pessoas', pessoa(), ['X-Forwarded-Prefix' => 'https://evil.example']);
+        $malicioso = api('POST', '/funcionarios', funcionario(), ['X-Forwarded-Prefix' => 'https://evil.example']);
         $outroId = (int) (corpo($malicioso)['data']['id'] ?? 0);
         apagar($outroId);
-        afirmarIgual('/pessoas/' . $outroId, $malicioso['cabecalhos']['location'] ?? '', 'prefixo que não é caminho é ignorado');
+        afirmarIgual('/funcionarios/' . $outroId, $malicioso['cabecalhos']['location'] ?? '', 'prefixo que não é caminho é ignorado');
     } finally {
         apagar($id);
     }

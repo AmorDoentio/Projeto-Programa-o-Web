@@ -4,100 +4,141 @@ declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/src/autoload.php';
 
-use App\Domain\Pessoa;
-use App\Repository\PessoaRepository;
+use App\Domain\Funcionario;
+use App\Domain\Texto;
+use App\Repository\FiltroFuncionarios;
+use App\Repository\FuncionarioRepository;
+use App\Repository\Pagina;
 
 /**
- * A segunda implementação de PessoaRepository: a mesma coleção, sem SQL.
+ * A segunda implementação de FuncionarioRepository: a mesma coleção, sem SQL.
  *
- * Vive junto dos testes porque é um dublê, e existe para provar que as seis
- * promessas da interface não dependem do banco (cap. 9, LSP). As duas coisas
- * que copiamos do SQLite são as que a interface já promete: todos() ordena por
- * nome sem diferenciar maiúsculas (id como desempate) e cpf é único. Sem isso
- * o dublê seria mais permissivo que o original, e um dublê permissivo esconde
- * falha em vez de revelar.
+ * Vive junto dos testes porque é um dublê, e existe para provar que as
+ * promessas da interface não dependem do banco (LSP). O que copiamos do
+ * SQLite é o que a interface e o esquema já prometem: a ordem por nome sem
+ * acento nem maiúscula (id como desempate), a busca por nome ou CPF, e CPF e
+ * e-mail únicos. Sem isso o dublê seria mais permissivo que o original, e um
+ * dublê permissivo esconde falha em vez de revelar.
  */
-final class PessoaRepositoryEmMemoria implements PessoaRepository
+final class FuncionarioRepositoryEmMemoria implements FuncionarioRepository
 {
-    /** @var array<int, Pessoa> */
-    private array $pessoas = [];
+    /** @var array<int, Funcionario> */
+    private array $funcionarios = [];
 
     private int $proximoId = 1;
 
-    public function todos(): array
+    public function listar(FiltroFuncionarios $filtro): Pagina
     {
-        $pessoas = array_values($this->pessoas);
+        $encontrados = array_values(array_filter(
+            $this->funcionarios,
+            static function (Funcionario $funcionario) use ($filtro): bool {
+                if ($filtro->buscaPorNome() !== ''
+                    && !str_contains(Texto::chaveDeBusca($funcionario->nome()), $filtro->buscaPorNome())) {
+                    return false;
+                }
 
-        usort($pessoas, static function (Pessoa $a, Pessoa $b): int {
-            $porNome = strcasecmp($a->nome(), $b->nome());
+                if ($filtro->buscaPorCpf() !== ''
+                    && !str_contains($funcionario->cpf()->digitos(), $filtro->buscaPorCpf())) {
+                    return false;
+                }
+
+                return $filtro->situacao === null || $funcionario->situacao() === $filtro->situacao;
+            },
+        ));
+
+        usort($encontrados, static function (Funcionario $a, Funcionario $b): int {
+            $porNome = strcmp(Texto::chaveDeBusca($a->nome()), Texto::chaveDeBusca($b->nome()));
 
             return $porNome !== 0 ? $porNome : (int) $a->id() <=> (int) $b->id();
         });
 
-        return $pessoas;
+        return new Pagina(
+            array_slice($encontrados, $filtro->deslocamento(), $filtro->porPagina),
+            count($encontrados),
+            $filtro->pagina,
+            $filtro->porPagina,
+        );
     }
 
-    public function buscar(int $id): ?Pessoa
+    public function buscar(int $id): ?Funcionario
     {
-        return $this->pessoas[$id] ?? null;
+        return $this->funcionarios[$id] ?? null;
     }
 
-    public function buscarPorCpf(string $cpf): ?Pessoa
+    public function buscarPorCpf(string $cpf): ?Funcionario
     {
-        foreach ($this->pessoas as $pessoa) {
-            if ($pessoa->cpf()->digitos() === $cpf) {
-                return $pessoa;
+        foreach ($this->funcionarios as $funcionario) {
+            if ($funcionario->cpf()->digitos() === $cpf) {
+                return $funcionario;
             }
         }
 
         return null;
     }
 
-    public function criar(Pessoa $pessoa): Pessoa
+    public function buscarPorEmail(string $email): ?Funcionario
     {
-        $this->recusarCpfRepetido($pessoa->cpf()->digitos());
+        foreach ($this->funcionarios as $funcionario) {
+            if (strcasecmp($funcionario->email(), $email) === 0) {
+                return $funcionario;
+            }
+        }
 
-        $gravada = $pessoa->comId($this->proximoId++);
-        $this->pessoas[(int) $gravada->id()] = $gravada;
-
-        return $gravada;
+        return null;
     }
 
-    public function atualizar(Pessoa $pessoa): bool
+    public function criar(Funcionario $funcionario): Funcionario
     {
-        $id = (int) $pessoa->id();
+        $this->recusarRepetidos($funcionario);
 
-        if (!isset($this->pessoas[$id])) {
+        $gravado = $funcionario->comId($this->proximoId++);
+        $this->funcionarios[(int) $gravado->id()] = $gravado;
+
+        return $gravado;
+    }
+
+    public function atualizar(Funcionario $funcionario): bool
+    {
+        $id = (int) $funcionario->id();
+
+        if (!isset($this->funcionarios[$id])) {
             return false;
         }
 
-        $this->recusarCpfRepetido($pessoa->cpf()->digitos(), $id);
-        $this->pessoas[$id] = $pessoa;
+        $this->recusarRepetidos($funcionario, $id);
+        $this->funcionarios[$id] = $funcionario;
 
         return true;
     }
 
     public function remover(int $id): bool
     {
-        if (!isset($this->pessoas[$id])) {
+        if (!isset($this->funcionarios[$id])) {
             return false;
         }
 
-        unset($this->pessoas[$id]);
+        unset($this->funcionarios[$id]);
 
         return true;
     }
 
     /**
-     * A única promessa que não vem da interface, e sim do esquema: cpf UNIQUE.
-     * Lança o mesmo tipo de erro do PDO para que o contrato valha nos dois.
+     * As promessas que não vêm da interface, e sim do esquema: cpf e email
+     * UNIQUE. Lança o mesmo tipo de erro do PDO para que o contrato valha nos
+     * dois.
      */
-    private function recusarCpfRepetido(string $cpf, int $ignorarId = 0): void
+    private function recusarRepetidos(Funcionario $funcionario, int $ignorarId = 0): void
     {
-        $existente = $this->buscarPorCpf($cpf);
+        $mesmoCpf = $this->buscarPorCpf($funcionario->cpf()->digitos());
 
-        if ($existente !== null && (int) $existente->id() !== $ignorarId) {
-            throw new PDOException('UNIQUE constraint failed: pessoas.cpf', 23000);
+        if ($mesmoCpf !== null && (int) $mesmoCpf->id() !== $ignorarId) {
+            throw new PDOException('UNIQUE constraint failed: funcionarios.cpf', 23000);
+        }
+
+        $mesmoEmail = $this->buscarPorEmail($funcionario->email());
+
+        if ($mesmoEmail !== null && (int) $mesmoEmail->id() !== $ignorarId) {
+            throw new PDOException('UNIQUE constraint failed: funcionarios.email', 23000);
         }
     }
 }

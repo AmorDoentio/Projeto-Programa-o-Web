@@ -44,7 +44,7 @@ function testeRotas(): int
     afirmarIgual(0, $construcoes, '/health não constrói o controller nem abre PDO');
     $casos++;
 
-    $ausente = capturar(static fn (): Response => $router->dispatch(pedidoDeTeste('GET', '/pessoas/abc')));
+    $ausente = capturar(static fn (): Response => $router->dispatch(pedidoDeTeste('GET', '/funcionarios/abc')));
     afirmar(
         'id não numérico não casa com {id:int}',
         $ausente instanceof HttpException
@@ -56,7 +56,7 @@ function testeRotas(): int
     afirmarIgual(0, $construcoes, 'e o controller segue sem ser construído');
     $casos++;
 
-    $disparou = capturar(static fn (): Response => $router->dispatch(pedidoDeTeste('GET', '/pessoas')));
+    $disparou = capturar(static fn (): Response => $router->dispatch(pedidoDeTeste('GET', '/funcionarios')));
     afirmar(
         'a fábrica é chamada quando a rota casa',
         $disparou instanceof RuntimeException,
@@ -83,19 +83,25 @@ function testeRotas(): int
 
     afirmarIgual(
         ['GET', 'POST', 'HEAD', 'OPTIONS'],
-        $router->methodsFor('/pessoas'),
-        'methodsFor lista os verbos de /pessoas com HEAD e OPTIONS',
+        $router->methodsFor('/funcionarios'),
+        'methodsFor lista os verbos de /funcionarios com HEAD e OPTIONS',
     );
     $casos++;
     afirmarIgual(
         ['GET', 'PUT', 'DELETE', 'HEAD', 'OPTIONS'],
-        $router->methodsFor('/pessoas/7'),
-        'methodsFor lista os verbos de /pessoas/{id}',
+        $router->methodsFor('/funcionarios/7'),
+        'methodsFor lista os verbos de /funcionarios/{id}',
+    );
+    $casos++;
+    afirmarIgual(
+        ['POST', 'OPTIONS'],
+        $router->methodsFor('/funcionarios/7/desligamento'),
+        'o desligamento só aceita POST',
     );
     $casos++;
     afirmarIgual([], $router->methodsFor('/nao-existe'), 'caminho inexistente não tem verbos');
     $casos++;
-    afirmarIgual([], $router->methodsFor('/pessoas/abc'), 'id não numérico também não');
+    afirmarIgual([], $router->methodsFor('/funcionarios/abc'), 'id não numérico também não');
     $casos++;
 
     unset($_SERVER['REQUEST_METHOD'], $_SERVER['REQUEST_URI'], $_SERVER['CONTENT_TYPE']);

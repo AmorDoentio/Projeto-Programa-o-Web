@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace App\Http;
 
+use App\Exception\ConflitoException;
 use App\Exception\HttpException;
 use App\Exception\MethodNotAllowedException;
 use App\Exception\NotFoundException;
 use App\Exception\ValidationException;
-use App\Service\PessoaService;
+use App\Service\FuncionarioService;
 use PDOException;
 use Throwable;
 
@@ -17,11 +18,17 @@ use Throwable;
  * É o único lugar que conhece o formato JSON de erro: as exceções de negócio
  * (NotFoundException, ValidationException) carregam apenas dados semânticos e
  * não sabem qual status HTTP lhes corresponde. Também é aqui que a recusa do
- * banco (SQLSTATE 23000) vira 409 — e só vira cpf_conflict quando a restrição
- * violada é realmente a do CPF.
+ * banco (SQLSTATE 23000) vira 409 — e só vira cpf_conflict ou email_conflict
+ * quando a restrição violada é realmente a desse campo.
  */
 final class ErrorHandler
 {
+    /** Coluna UNIQUE => [código do erro, mensagem]. */
+    private const CAMPOS_UNICOS = [
+        'cpf' => ['cpf_conflict', FuncionarioService::MENSAGEM_CPF_DUPLICADO],
+        'email' => ['email_conflict', FuncionarioService::MENSAGEM_EMAIL_DUPLICADO],
+    ];
+
     public function toResponse(Throwable $exception): Response
     {
         if ($exception instanceof ValidationException) {
@@ -30,6 +37,15 @@ final class ErrorHandler
 
         if ($exception instanceof NotFoundException) {
             return $this->notFoundResponse($exception);
+        }
+
+        if ($exception instanceof ConflitoException) {
+            return Response::json([
+                'error' => [
+                    'code' => $exception->codigo(),
+                    'message' => $exception->getMessage(),
+                ],
+            ], 409);
         }
 
         if ($exception instanceof PDOException && $this->isIntegrityViolation($exception)) {
@@ -88,8 +104,9 @@ final class ErrorHandler
 
     /**
      * SQLSTATE 23000 cobre qualquer violação de integridade (UNIQUE, NOT NULL,
-     * FOREIGN KEY, CHECK). Só a UNIQUE de cpf tem tradução específica; as
-     * demais recebem uma mensagem genérica, em vez de culpar o CPF.
+     * FOREIGN KEY, CHECK). Só as UNIQUE de cpf e e-mail têm tradução
+     * específica; as demais recebem uma mensagem genérica, em vez de culpar
+     * um campo que não tem nada a ver.
      */
     private function isIntegrityViolation(PDOException $exception): bool
     {
@@ -98,8 +115,16 @@ final class ErrorHandler
 
     private function integrityResponse(PDOException $exception): Response
     {
-        if ($this->isCpfUniqueViolation($exception)) {
-            return $this->cpfConflictResponse();
+        foreach (self::CAMPOS_UNICOS as $campo => [$codigo, $mensagem]) {
+            if ($this->isUniqueViolation($exception, $campo)) {
+                return Response::json([
+                    'error' => [
+                        'code' => $codigo,
+                        'message' => $mensagem,
+                        'fields' => [$campo => $mensagem],
+                    ],
+                ], 409);
+            }
         }
 
         error_log(sprintf('[api] integridade: %s', $exception->getMessage()));
@@ -113,27 +138,17 @@ final class ErrorHandler
     }
 
     /**
-     * A restrição UNIQUE falando: o CPF chegou duas vezes ao banco.
+     * A restrição UNIQUE falando: o valor chegou duas vezes ao banco.
      * O serviço já barra o caso comum com 422; este ramo cobre a corrida
-     * entre a consulta de CPF e o INSERT.
+     * entre a consulta e o INSERT. A mensagem do SQLite cita a coluna
+     * ("UNIQUE constraint failed: funcionarios.cpf").
      */
-    private function isCpfUniqueViolation(PDOException $exception): bool
+    private function isUniqueViolation(PDOException $exception, string $campo): bool
     {
         $mensagem = strtolower($exception->getMessage());
 
-        return str_contains($mensagem, 'cpf')
+        return preg_match('/\b' . preg_quote($campo, '/') . '\b/', $mensagem) === 1
             && (str_contains($mensagem, 'unique') || str_contains($mensagem, 'duplicate'));
-    }
-
-    private function cpfConflictResponse(): Response
-    {
-        return Response::json([
-            'error' => [
-                'code' => 'cpf_conflict',
-                'message' => PessoaService::MENSAGEM_CPF_DUPLICADO,
-                'fields' => ['cpf' => PessoaService::MENSAGEM_CPF_DUPLICADO],
-            ],
-        ], 409);
     }
 
     /**

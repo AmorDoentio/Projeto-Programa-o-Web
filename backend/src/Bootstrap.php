@@ -5,17 +5,17 @@ declare(strict_types=1);
 namespace App;
 
 use App\Config\Config;
-use App\Controller\PessoaController;
+use App\Controller\FuncionarioController;
 use App\Database\Connection;
-use App\Domain\PessoaValidator;
+use App\Domain\FuncionarioValidator;
 use App\Exception\HttpException;
 use App\Http\Cors;
 use App\Http\ErrorHandler;
 use App\Http\Request;
 use App\Http\Response;
 use App\Http\Router;
-use App\Repository\PdoPessoaRepository;
-use App\Service\PessoaService;
+use App\Repository\PdoFuncionarioRepository;
+use App\Service\FuncionarioService;
 use Throwable;
 
 /**
@@ -49,7 +49,7 @@ final class Bootstrap
 
     /**
      * Atrás do proxy do frontend a API é vista em /api: o Location de um 201
-     * precisa levar o prefixo ("/api/pessoas/7"), senão aponta para o próprio
+     * precisa levar o prefixo ("/api/funcionarios/7"), senão aponta para o próprio
      * frontend. Só aceita prefixo com caracteres de caminho, nada de URL.
      */
     private function prefixarLocation(Response $response, Request $request): Response
@@ -86,19 +86,19 @@ final class Bootstrap
         $router = new Router();
 
         // A fábrica adia a criação do controller (e da conexão PDO) até que
-        // uma rota de /pessoas seja realmente despachada.
+        // uma rota de /funcionarios seja realmente despachada.
         Routes::register(
             $router,
-            fn (): PessoaController => new PessoaController($this->pessoaService()),
+            fn (): FuncionarioController => new FuncionarioController($this->funcionarioService()),
         );
 
         return $router;
     }
 
-    private function pessoaService(): PessoaService
+    private function funcionarioService(): FuncionarioService
     {
         $pdo = Connection::create(Config::dbPath());
 
-        return new PessoaService(new PdoPessoaRepository($pdo), new PessoaValidator());
+        return new FuncionarioService(new PdoFuncionarioRepository($pdo), new FuncionarioValidator());
     }
 }

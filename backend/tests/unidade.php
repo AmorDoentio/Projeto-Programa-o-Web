@@ -21,17 +21,11 @@ foreach (glob(__DIR__ . '/grupos/*.php') ?: [] as $arquivo) {
     require_once $arquivo;
 }
 
-/** SQLite em memória com o mesmo esquema do container: contrato sem arquivo. */
+/** SQLite em memória com as mesmas migrações do container: contrato sem arquivo. */
 function bancoEmMemoria(): PDO
 {
-    $pdo = new PDO('sqlite::memory:', null, null, [
-        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-    ]);
-
-    $esquema = file_get_contents(dirname(__DIR__) . '/database/schema.sql');
-    afirmar('database/schema.sql precisa existir', $esquema !== false);
-    $pdo->exec($esquema);
+    $pdo = App\Database\Connection::create(':memory:');
+    (new App\Database\Migrator($pdo, dirname(__DIR__) . '/database/migrations'))->migrar();
 
     return $pdo;
 }
@@ -42,10 +36,12 @@ $testes = [
     'resultado' => 'testeResultado',
     'rotas' => 'testeRotas',
     'serviço' => 'testeServico',
+    'texto e filtro' => 'testeTexto',
+    'migrações' => 'testeMigracoes',
     'erros' => 'testeErros',
     'contrato: SQLite' => static fn (): int
-        => contrato(new App\Repository\PdoPessoaRepository(bancoEmMemoria()), 'sqlite'),
-    'contrato: memória' => static fn (): int => contrato(new PessoaRepositoryEmMemoria(), 'memória'),
+        => contrato(new App\Repository\PdoFuncionarioRepository(bancoEmMemoria()), 'sqlite'),
+    'contrato: memória' => static fn (): int => contrato(new FuncionarioRepositoryEmMemoria(), 'memória'),
 ];
 
 $inicio = hrtime(true);

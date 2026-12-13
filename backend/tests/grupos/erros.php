@@ -2,14 +2,13 @@
 
 declare(strict_types=1);
 
-use App\Domain\Cpf;
-use App\Domain\Pessoa;
+use App\Exception\ConflitoException;
 use App\Exception\HttpException;
 use App\Exception\MethodNotAllowedException;
 use App\Exception\NotFoundException;
 use App\Exception\ValidationException;
 use App\Http\ErrorHandler;
-use App\Repository\PdoPessoaRepository;
+use App\Repository\PdoFuncionarioRepository;
 
 /**
  * O tradutor de exceções: status, código, campos e cabeçalho Allow.
@@ -44,9 +43,9 @@ function testeErros(): int
     afirmarIgual('GET, POST', $metodo->headers['Allow'] ?? '', 'com a lista de verbos no cabeçalho Allow');
     $casos++;
 
-    $ausente = $handler->toResponse(new NotFoundException('Pessoa não encontrada.'));
+    $ausente = $handler->toResponse(new NotFoundException('Funcionário não encontrado.'));
     afirmarIgual(
-        [404, 'not_found', 'Pessoa não encontrada.'],
+        [404, 'not_found', 'Funcionário não encontrado.'],
         [$ausente->status, $ausente->body['error']['code'] ?? '', $ausente->body['error']['message'] ?? ''],
         'recurso ausente responde 404 com a mensagem da exceção',
     );
@@ -61,10 +60,9 @@ function testeErros(): int
     $conflito = null;
 
     try {
-        (new PdoPessoaRepository($pdo = bancoEmMemoria()))
-            ->criar(new Pessoa(null, 'Maria da Silva', new Cpf('11144477735'), 'MG-1234', 'Ana Lima'));
-        (new PdoPessoaRepository($pdo))
-            ->criar(new Pessoa(null, 'Outra Pessoa', new Cpf('11144477735'), 'MG-1', 'Ana'));
+        $repositorio = new PdoFuncionarioRepository(bancoEmMemoria());
+        $repositorio->criar(funcionarioDeTeste());
+        $repositorio->criar(funcionarioDeTeste(['email' => 'outra@empresa.com.br']));
         afirmar('o UNIQUE do schema deveria recusar o CPF repetido', false);
     } catch (PDOException $recusado) {
         $conflito = $handler->toResponse($recusado);
@@ -77,13 +75,13 @@ function testeErros(): int
     );
     $casos++;
     afirmarIgual(
-        ['cpf' => 'Já existe uma pessoa cadastrada com este CPF.'],
+        ['cpf' => 'Já existe um funcionário cadastrado com este CPF.'],
         $conflito?->body['error']['fields'] ?? [],
         'e aponta o campo cpf, como o 422 faria',
     );
     $casos++;
     afirmarIgual(
-        'Já existe uma pessoa cadastrada com este CPF.',
+        'Já existe um funcionário cadastrado com este CPF.',
         $conflito?->body['error']['message'] ?? '',
         'com a mesma frase da pré-checagem',
     );
@@ -91,18 +89,18 @@ function testeErros(): int
 
     // SQLSTATE 23000 é qualquer violação de integridade; só a UNIQUE de cpf
     // pode ser traduzida como cpf_conflict.
-    $arquivoIntegridade = sys_get_temp_dir() . '/crud-pessoas-integridade.log';
+    $arquivoIntegridade = sys_get_temp_dir() . '/gestao-funcionarios-integridade.log';
     @unlink($arquivoIntegridade);
     $logAnteriorIntegridade = ini_set('error_log', $arquivoIntegridade);
     $outraIntegridade = $handler->toResponse(
-        new PDOException('NOT NULL constraint failed: pessoas.nome', 23000),
+        new PDOException('NOT NULL constraint failed: funcionarios.nome', 23000),
     );
     ini_set('error_log', $logAnteriorIntegridade === false ? '' : $logAnteriorIntegridade);
 
     afirmarIgual(
         [409, 'integrity_conflict'],
         [$outraIntegridade->status, $outraIntegridade->body['error']['code'] ?? ''],
-        '23000 que não é CPF responde 409 genérico',
+        '23000 que não é CPF nem e-mail responde 409 genérico',
     );
     $casos++;
     afirmar(
@@ -112,7 +110,33 @@ function testeErros(): int
     $casos++;
     @unlink($arquivoIntegridade);
 
-    $arquivoDeLog = sys_get_temp_dir() . '/crud-pessoas-erro.log';
+    $emailConflito = null;
+
+    try {
+        $repositorio = new PdoFuncionarioRepository(bancoEmMemoria());
+        $repositorio->criar(funcionarioDeTeste());
+        $repositorio->criar(funcionarioDeTeste(['cpf' => '52998224725', 'email' => 'Maria@Empresa.com.br']));
+        afirmar('o UNIQUE do schema deveria recusar o e-mail repetido', false);
+    } catch (PDOException $recusado) {
+        $emailConflito = $handler->toResponse($recusado);
+    }
+
+    afirmarIgual(
+        [409, 'email_conflict', ['email' => 'Já existe um funcionário cadastrado com este e-mail.']],
+        [$emailConflito?->status, $emailConflito?->body['error']['code'] ?? '', $emailConflito?->body['error']['fields'] ?? []],
+        'e-mail que o banco recusou responde 409 no campo email',
+    );
+    $casos++;
+
+    $desligado = $handler->toResponse(new ConflitoException('funcionario_desligado', 'Este funcionário já foi desligado.'));
+    afirmarIgual(
+        [409, 'funcionario_desligado', 'Este funcionário já foi desligado.'],
+        [$desligado->status, $desligado->body['error']['code'] ?? '', $desligado->body['error']['message'] ?? ''],
+        'conflito de regra de negócio responde 409 com o código da regra',
+    );
+    $casos++;
+
+    $arquivoDeLog = sys_get_temp_dir() . '/gestao-funcionarios-erro.log';
     @unlink($arquivoDeLog);
     $logAnterior = ini_set('error_log', $arquivoDeLog);
     $interno = $handler->toResponse(new RuntimeException('senha=segredo vazou no log'));

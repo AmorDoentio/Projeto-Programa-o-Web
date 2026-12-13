@@ -10,7 +10,7 @@ declare(strict_types=1);
  *
  * Roda contra o container já no ar (APP_URL) e contra o banco de verdade.
  * Os casos ficam em casos/crud.php e casos/protocolo.php; o apoio (pedido,
- * CPF novo, pessoa descartável) em apoioHttp.php.
+ * CPF novo, funcionário descartável) em apoioHttp.php.
  */
 
 require __DIR__ . '/assertivas.php';
@@ -27,9 +27,11 @@ $testes = [
     'lista' => 'testeLista',
     'criar' => 'testeCriar',
     'criar inválido' => 'testeCriarInvalido',
-    'cpf repetido' => 'testeCpfRepetido',
+    'cpf e e-mail repetidos' => 'testeDuplicados',
     'buscar' => 'testeBuscar',
+    'busca, filtro e paginação' => 'testeFiltros',
     'atualizar' => 'testeAtualizar',
+    'desligamento' => 'testeDesligamento',
     'remover' => 'testeRemover',
     'rota inexistente' => 'testeRotaInexistente',
     'método não permitido' => 'testeMetodoNaoPermitido',

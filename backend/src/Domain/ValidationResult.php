@@ -11,7 +11,7 @@ namespace App\Domain;
 final class ValidationResult
 {
     /**
-     * @param array<string, string> $dados
+     * @param array<string, mixed> $dados
      * @param array<string, string> $erros
      */
     public function __construct(
@@ -21,7 +21,7 @@ final class ValidationResult
     }
 
     /**
-     * @return array<string, string>
+     * @return array<string, mixed>
      */
     public function dados(): array
     {

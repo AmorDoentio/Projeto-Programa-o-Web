@@ -7,7 +7,7 @@ namespace App\Exception;
 use RuntimeException;
 
 /**
- * A pessoa procurada não existe. Não carrega status HTTP:
+ * O recurso procurado não existe. Não carrega status HTTP:
  * a tradução para 404 fica em App\Http\ErrorHandler.
  */
 final class NotFoundException extends RuntimeException

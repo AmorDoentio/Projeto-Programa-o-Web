@@ -14,7 +14,7 @@ final class Config
             return $path;
         }
 
-        return dirname(__DIR__, 2) . '/var/pessoas.sqlite';
+        return dirname(__DIR__, 2) . '/var/funcionarios.sqlite';
     }
 
     /**

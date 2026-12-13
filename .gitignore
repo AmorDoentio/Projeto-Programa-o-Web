@@ -10,7 +10,3 @@ backend/var/
 Thumbs.db
 .idea/
 .vscode/
-
-# Livro: saída do build. Só o PDF final é versionado.
-livro/build/*
-!livro/build/livro.pdf

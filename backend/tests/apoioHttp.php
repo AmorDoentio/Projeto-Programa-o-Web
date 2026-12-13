@@ -3,8 +3,8 @@
 declare(strict_types=1);
 
 /**
- * Apoio da suíte HTTP: um pedido à API, o corpo decodificado e pessoas
- * descartáveis com CPF válido. Sem estado global — cada chamada devolve o que
+ * Apoio da suíte HTTP: um pedido à API, o corpo decodificado e funcionários
+ * descartáveis com CPF e e-mail inéditos. Sem estado global — cada chamada devolve o que
  * o teste precisa.
  */
 
@@ -51,7 +51,7 @@ function digitoVerificador(string $base): int
 /**
  * CPF válido e inédito: nove dígitos aleatórios + os dois verificadores.
  * Aleatório de propósito — duas pessoas rodando a suíte ao mesmo tempo não
- * disputam o mesmo CPF no UNIQUE nem apagam a pessoa uma da outra.
+ * disputam o mesmo CPF no UNIQUE nem apagam o funcionário uma da outra.
  */
 function cpfNovo(): string
 {
@@ -69,27 +69,34 @@ function cpfNovo(): string
 }
 
 /**
+ * Funcionário completo e válido, com CPF e e-mail inéditos.
+ *
  * @param array<string, mixed> $troca
  * @return array<string, mixed>
  */
-function pessoa(array $troca = []): array
+function funcionario(array $troca = []): array
 {
     return $troca + [
         'nome' => 'Maria da Silva',
         'cpf' => cpfNovo(),
         'rg' => 'MG-1234',
-        'nome_genitora' => 'Ana Lima',
+        'data_nascimento' => '1990-05-10',
+        'email' => 'teste.' . bin2hex(random_bytes(6)) . '@empresa.com.br',
+        'telefone' => '(31) 98765-4321',
+        'salario' => '4500.50',
+        'data_admissao' => '2020-01-15',
     ];
 }
 
 function cadastrar(array $dados): int
 {
-    return (int) (corpo(api('POST', '/pessoas', $dados))['data']['id'] ?? 0);
+    return (int) (corpo(api('POST', '/funcionarios', $dados))['data']['id'] ?? 0);
 }
 
+/** Só funciona para quem não foi desligado: desligado é histórico. */
 function apagar(int $id): void
 {
     if ($id > 0) {
-        api('DELETE', '/pessoas/' . $id);
+        api('DELETE', '/funcionarios/' . $id);
     }
 }

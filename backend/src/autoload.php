@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /**
- * Autoload PSR-4 simplificado: App\Domain\Pessoa -> src/Domain/Pessoa.php.
+ * Autoload PSR-4 simplificado: App\Domain\Funcionario -> src/Domain/Funcionario.php.
  * Substitui o Composer justamente para manter o projeto sem dependências.
  */
 spl_autoload_register(static function (string $class): void {
