@@ -10,6 +10,7 @@ use App\Controller\AusenciaController;
 use App\Controller\CargoController;
 use App\Controller\DepartamentoController;
 use App\Controller\FuncionarioController;
+use App\Controller\PainelController;
 use App\Controller\UsuarioController;
 use App\Database\Connection;
 use App\Domain\Acesso;
@@ -31,6 +32,7 @@ use App\Service\AusenciaService;
 use App\Service\CargoService;
 use App\Service\DepartamentoService;
 use App\Service\FuncionarioService;
+use App\Service\PainelService;
 use App\Service\UsuarioService;
 use PDO;
 use Throwable;
@@ -132,6 +134,14 @@ final class Bootstrap
             fn (): AuthController => new AuthController(
                 $this->authService(),
                 fn () => AuthController::exigirUsuario($this->authService(), $request),
+            ),
+            fn (): PainelController => new PainelController(
+                new PainelService(
+                    $this->funcionarioService(),
+                    new AusenciaService(new PdoAusenciaRepository($this->pdo()), new PdoFuncionarioRepository($this->pdo())),
+                    new DepartamentoService(new PdoDepartamentoRepository($this->pdo())),
+                ),
+                $acesso(),
             ),
         );
 

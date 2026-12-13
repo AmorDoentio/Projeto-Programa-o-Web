@@ -99,9 +99,9 @@ export async function testeAcesso() {
   caso(['admin@empresa.com.br', 'RH', '—', 'Ativo'], celulasDeUsuario({ ...RH, ativo: true }), 'RH sem funcionário mostra traço');
 
   // Perfis na interface.
-  caso(['funcionarios', 'departamentos', 'cargos', 'ausencias', 'usuarios'], telasDoPerfil('rh'), 'RH vê todas as telas');
-  caso(['funcionarios', 'ausencias'], telasDoPerfil('gestor'), 'gestor vê funcionários e férias');
-  caso('funcionarios', telaPermitida('funcionario', 'usuarios'), 'tela sem permissão volta para a primeira');
+  caso(['painel', 'funcionarios', 'departamentos', 'cargos', 'ausencias', 'usuarios'], telasDoPerfil('rh'), 'RH vê todas as telas');
+  caso(['painel', 'funcionarios', 'ausencias'], telasDoPerfil('gestor'), 'gestor vê painel, funcionários e férias');
+  caso('painel', telaPermitida('funcionario', 'usuarios'), 'tela sem permissão volta para o painel');
   caso('ausencias', telaPermitida('gestor', 'ausencias'), 'tela permitida é mantida');
   caso('usuarios', telaDoHash('#usuarios'), 'aba de usuários no endereço');
   caso('Gestor', rotuloPerfil('gestor'), 'rótulo do perfil');

@@ -10,6 +10,7 @@
  * - ui/navegacao.js    → abas do topo
  * - ui/cadastro.js     → telas de departamentos e cargos
  * - ui/ausencias.js    → tela de férias e afastamentos
+ * - ui/painel.js       → tela inicial com indicadores e listas
  * - ui/sessao.js       → login, topo com o usuário, troca de senha e "Meus dados"
  */
 export * from './ui/formulario.js';
@@ -21,3 +22,4 @@ export * from './ui/navegacao.js';
 export * from './ui/cadastro.js';
 export * from './ui/ausencias.js';
 export * from './ui/sessao.js';
+export * from './ui/painel.js';

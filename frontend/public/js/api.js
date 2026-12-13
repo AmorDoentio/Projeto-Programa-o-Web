@@ -269,6 +269,13 @@ export function criarAuthApi(opcoes = {}) {
   };
 }
 
+/** Resumo da tela inicial (GET /painel), já no recorte do perfil. */
+export function criarPainelApi(opcoes = {}) {
+  const request = criarRequisicao(opcoes);
+
+  return { resumo: async () => (await request('/painel')).data };
+}
+
 /** Instâncias usadas pela aplicação, com a configuração padrão. */
 export const funcionariosApi = criarFuncionariosApi();
 export const departamentosApi = criarCadastroApi('departamentos');
@@ -276,3 +283,4 @@ export const cargosApi = criarCadastroApi('cargos');
 export const ausenciasApi = criarAusenciasApi();
 export const usuariosApi = criarCadastroApi('usuarios');
 export const authApi = criarAuthApi();
+export const painelApi = criarPainelApi();

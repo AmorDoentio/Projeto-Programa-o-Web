@@ -144,9 +144,9 @@ export async function testeCadastros() {
   );
   caso([false, true], [filtrando({ departamentoId: '', cargoId: '' }), filtrando({ cargoId: '1' })], 'filtrar por cargo conta como filtro');
   caso(
-    ['cargos', 'departamentos', 'funcionarios', 'funcionarios'],
+    ['cargos', 'departamentos', 'painel', 'painel'],
     [telaDoHash('#cargos'), telaDoHash('departamentos'), telaDoHash(''), telaDoHash('#outra')],
-    'aba a partir do endereço, com Funcionários como padrão',
+    'tela a partir do endereço, com o Painel como padrão',
   );
 
   // Cliente HTTP.

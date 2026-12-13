@@ -41,6 +41,7 @@ final class Routes
         callable $ausencias,
         callable $usuarios,
         callable $auth,
+        callable $painel,
     ): void {
         $router->get('/health', static fn (): Response => Response::json(['status' => 'ok']));
 
@@ -51,6 +52,7 @@ final class Routes
         $router->get('/auth/me', static fn (): Response => $auth()->me());
         $router->put('/auth/senha', static fn (Request $request): Response => $auth()->trocarSenha($request));
 
+        $router->get('/painel', static fn (): Response => $painel()->index());
         $router->get('/funcionarios', static fn (Request $request): Response => $funcionarios()->index($request));
         $router->post('/funcionarios', static fn (Request $request): Response => $funcionarios()->store($request));
 

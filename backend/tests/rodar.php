@@ -21,6 +21,7 @@ require __DIR__ . '/casos/protocolo.php';
 require __DIR__ . '/casos/cadastros.php';
 require __DIR__ . '/casos/ausencias.php';
 require __DIR__ . '/casos/acesso.php';
+require __DIR__ . '/casos/painel.php';
 
 define('URL', rtrim(getenv('APP_URL') ?: 'http://localhost:8081', '/'));
 define('ORIGEM', getenv('ORIGEM_PERMITIDA') ?: 'http://localhost:8080');
@@ -29,6 +30,7 @@ $testes = [
     'health' => 'testeHealth',
     'login' => 'testeLogin',
     'perfis' => 'testePerfis',
+    'painel' => 'testePainel',
     'lista' => 'testeLista',
     'criar' => 'testeCriar',
     'criar inválido' => 'testeCriarInvalido',

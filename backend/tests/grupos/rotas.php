@@ -37,7 +37,7 @@ function testeRotas(): int
 
         throw new RuntimeException('a fábrica não deveria ser chamada');
     };
-    Routes::register($router, $fabrica, $fabrica, $fabrica, $fabrica, $fabrica, $fabrica);
+    Routes::register($router, $fabrica, $fabrica, $fabrica, $fabrica, $fabrica, $fabrica, $fabrica);
 
     $health = $router->dispatch(pedidoDeTeste('GET', '/health'));
     afirmarIgual(200, $health->status, '/health responde 200');

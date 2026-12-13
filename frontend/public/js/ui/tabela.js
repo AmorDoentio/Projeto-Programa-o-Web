@@ -9,6 +9,7 @@ import {
  */
 
 const TOTAL_COLUNAS = 8;
+const ROTULOS_NO_CELULAR = ['', 'CPF', '', '', 'Admissão', 'Salário', '', ''];
 
 function elemento(seletor) {
   return document.querySelector(seletor);
@@ -112,6 +113,13 @@ function criarLinha(funcionario, acoes) {
     criarCelulaSituacao(funcionario),
     criarCelulaAcoes(funcionario, acoes),
   );
+
+  // No celular a tabela vira cartões sem cabeçalho: os números ganham rótulo.
+  ROTULOS_NO_CELULAR.forEach((rotulo, indice) => {
+    if (rotulo !== '') {
+      linha.cells[indice].dataset.rotulo = rotulo;
+    }
+  });
 
   return linha;
 }

@@ -5,6 +5,7 @@ import { testeCadastros } from './grupos/cadastros.js';
 import { testeCpf } from './grupos/cpf.js';
 import { testeFormatos } from './grupos/formatos.js';
 import { testeFormulario } from './grupos/formulario.js';
+import { testePainel } from './grupos/painel.js';
 import { testeTabela } from './grupos/tabela.js';
 import { testeValidacao } from './grupos/validacao.js';
 
@@ -29,6 +30,7 @@ const testes = [
   ['departamentos e cargos', testeCadastros],
   ['férias e afastamentos', testeAusencias],
   ['login e perfis', testeAcesso],
+  ['painel', testePainel],
 ];
 
 const inicio = performance.now();

@@ -7,10 +7,11 @@ Programação Web.
 **Sem frameworks.** Apenas Apache, PHP 8.3, JavaScript (módulos ES nativos), HTML, CSS, SQLite e Docker.
 Nada de Laravel, React, Composer ou `npm install`.
 
-> Estado atual: **Fase 5 de 8**. Os defeitos do projeto original foram corrigidos (Fase 1), o cadastro
+> Estado atual: **Fase 6 de 8**. Os defeitos do projeto original foram corrigidos (Fase 1), o cadastro
 > genérico de pessoas virou o cadastro de funcionários (Fase 2), entraram departamentos e cargos com
-> faixa salarial (Fase 3), o registro de férias e afastamentos (Fase 4) e o login com perfis de acesso
-> (Fase 5). O novo visual e os dados de demonstração vêm nas próximas fases (ver [Roteiro](#9-roteiro)).
+> faixa salarial (Fase 3), o registro de férias e afastamentos (Fase 4), o login com perfis de acesso
+> (Fase 5) e o novo visual com menu lateral e painel (Fase 6). Os dados de demonstração vêm na Fase 7
+> (ver [Roteiro](#9-roteiro)).
 
 ---
 
@@ -52,6 +53,11 @@ de CORS.
 
 ## 2. O que o sistema faz
 
+- **Painel** (tela inicial): números do dia e listas de quem está ausente hoje e das próximas férias.
+  O RH vê a empresa inteira (com os ativos por departamento e atalhos), o gestor vê a equipe dele e o
+  funcionário vê as próprias férias.
+- **Visual**: menu lateral com ícones; no celular ele vira uma gaveta (botão ☰, fecha com Esc ou ao
+  escolher uma tela) e as tabelas viram cartões empilhados, sem rolagem para o lado.
 - **Cadastro de funcionários**: nome, CPF, RG, data de nascimento, e-mail, telefone, departamento,
   cargo, data de admissão, salário e situação (ativo ou afastado).
 - **Listagem** com busca por nome (sem diferenciar acentos nem maiúsculas: "jose" acha "José") ou por
@@ -158,6 +164,7 @@ Pelo proxy: `http://localhost:8080/api`. Direto: `http://localhost:8081`.
 | `GET`    | `/ausencias/{id}`                     | Busca uma ausência                 | `200`   |
 | `PUT`    | `/ausencias/{id}`                     | Atualiza (o funcionário não muda)  | `200`   |
 | `DELETE` | `/ausencias/{id}`                     | Exclui                             | `204`   |
+| `GET`    | `/painel`                             | Resumo da tela inicial, no recorte do perfil | `200` |
 | `POST`   | `/auth/login`                         | Entra (`email`, `senha`); devolve o usuário e grava o cookie | `200` |
 | `POST`   | `/auth/logout`                        | Sai (apaga a sessão e o cookie)    | `204`   |
 | `GET`    | `/auth/me`                            | Usuário da sessão                  | `200`   |
@@ -187,6 +194,10 @@ Parâmetros de `/ausencias`: `funcionario_id`, `tipo`, `situacao` (`atuais` = em
 `em_andamento`, `agendada`, `concluida`), `pagina` e `por_pagina` (padrão 20). Cada item traz
 `funcionario` (`id`, `nome`, `desligado`), `tipo`, `tipo_rotulo`, `data_inicio`, `data_fim`, `dias`,
 `situacao` (calculada em relação a hoje) e `observacao`.
+
+`GET /painel` devolve `escopo` (`empresa` para o RH, `equipe` para o gestor, `pessoal` para o
+funcionário), `contagens` (ativos, afastados, ausentes hoje, agendadas e, só para o RH, desligados),
+`por_departamento` (só RH), `ausentes_hoje` e `proximas_ausencias` (até 5 cada). Sem salário.
 
 ```json
 {
@@ -332,7 +343,7 @@ que recusam períodos sobrepostos do mesmo funcionário, inclusive em dois pedid
 │   │       ├── formatos.js     # telefone, datas, dinheiro
 │   │       ├── cpf.js
 │   │       ├── perfil.js       # o que cada perfil vê na tela (a API é quem decide)
-│   │       ├── ui/             # abas, formulário, tabela, filtros, desligamento, cadastros, ausências, sessão
+│   │       ├── ui/             # menu, painel, formulário, tabela, filtros, desligamento, cadastros, ausências, sessão
 │   │       └── app.js          # orquestração
 │   └── tests/                  # suíte do navegador, rodada no Node
 └── scripts/smoke-test.sh       # teste de fumaça com curl
@@ -360,8 +371,8 @@ cd frontend && node tests/rodar.js
 | Suíte            | Casos | O que cobre |
 | ---------------- | ----: | ----------- |
 | Unidade (PHP)    | 365   | CPF, validação de cada campo, serviço, filtros, migrações (incluindo a 002 sobre um banco da Fase 2), departamentos e cargos (nome único, faixa, exclusão bloqueada), férias e afastamentos (limites, admissão, sobreposição, gatilhos do banco, desligado), login e perfis (senha, sessão, bloqueio por tentativas, visões por perfil, usuários), erros e o contrato do repositório rodado no SQLite e num dublê em memória |
-| HTTP (PHP)       | 140   | CRUD, duplicados, busca/filtros/paginação, desligamento e 409, departamentos e cargos (faixa, em uso), férias e afastamentos (regras, filtros, desligamento), login, cookie, 401/403/429 e o que cada perfil recebe, protocolo (404, 405, 415, CORS, HEAD, OPTIONS, Location atrás do proxy) |
-| Frontend (Node)  | 251   | as mesmas regras de validação do backend (inclusive a faixa do cargo, as das ausências e a de senha), máscaras, formatos, cliente HTTP (cookie e aviso de sessão perdida), abas, telas e o que cada perfil vê |
+| HTTP (PHP)       | 147   | CRUD, duplicados, busca/filtros/paginação, desligamento e 409, departamentos e cargos (faixa, em uso), férias e afastamentos (regras, filtros, desligamento), login, cookie, 401/403/429, o que cada perfil recebe e o painel de cada perfil, protocolo (404, 405, 415, CORS, HEAD, OPTIONS, Location atrás do proxy) |
+| Frontend (Node)  | 267   | as mesmas regras de validação do backend (inclusive a faixa do cargo, as das ausências e a de senha), máscaras, formatos, cliente HTTP (cookie e aviso de sessão perdida), menu, telas, indicadores do painel e o que cada perfil vê |
 
 A suíte HTTP roda contra o serviço `backend-testes`, com banco em memória, porque ela desliga
 funcionários, e desligado não pode ser apagado. O banco de demonstração nunca recebe dados de teste.
@@ -415,6 +426,6 @@ funcionários, e desligado não pode ser apagado. O banco de demonstração nunc
 | 3    | Departamentos e cargos (faixa salarial)                                  | concluída  |
 | 4    | Férias e afastamentos                                                    | concluída  |
 | 5    | Login e perfis de acesso (proteção do salário)                           | concluída  |
-| 6    | Novo visual: menu lateral, painel e telas responsivas                    | a fazer    |
+| 6    | Novo visual: menu lateral, painel e telas responsivas                    | concluída  |
 | 7    | Docker final, funcionários fictícios carregados automaticamente, README  | a fazer    |
 | 8    | Verificação final                                                        | a fazer    |

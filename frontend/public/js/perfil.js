@@ -11,9 +11,9 @@
  */
 
 const TELAS_POR_PERFIL = {
-  rh: ['funcionarios', 'departamentos', 'cargos', 'ausencias', 'usuarios'],
-  gestor: ['funcionarios', 'ausencias'],
-  funcionario: ['funcionarios', 'ausencias'],
+  rh: ['painel', 'funcionarios', 'departamentos', 'cargos', 'ausencias', 'usuarios'],
+  gestor: ['painel', 'funcionarios', 'ausencias'],
+  funcionario: ['painel', 'funcionarios', 'ausencias'],
 };
 
 const ROTULOS_PERFIL = { rh: 'RH', gestor: 'Gestor', funcionario: 'Funcionário' };
@@ -23,7 +23,7 @@ export function rotuloPerfil(perfil) {
 }
 
 export function telasDoPerfil(perfil) {
-  return TELAS_POR_PERFIL[perfil] ?? ['funcionarios'];
+  return TELAS_POR_PERFIL[perfil] ?? ['painel'];
 }
 
 /** Tela pedida no endereço, ou a primeira permitida se o perfil não a tem. */

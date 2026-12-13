@@ -1,5 +1,5 @@
 import {
-  ApiError, ausenciasApi, authApi, cargosApi, departamentosApi, funcionariosApi, listarTodosOsFuncionarios,
+  ApiError, ausenciasApi, authApi, cargosApi, painelApi, departamentosApi, funcionariosApi, listarTodosOsFuncionarios,
   quandoASessaoExpirar, usuariosApi,
 } from './api.js';
 import {
@@ -275,22 +275,23 @@ async function excluirFuncionario(funcionario) {
 
 function criarTelas() {
   return {
-  departamentos: ui.criarTelaDeCadastro(ui.DEPARTAMENTO, {
-    api: departamentosApi, validar: validarDepartamento, aoMudar: carregarVinculos, ApiError,
-  }),
-  cargos: ui.criarTelaDeCadastro(ui.CARGO, {
-    api: cargosApi, validar: validarCargo, aoMudar: carregarVinculos, ApiError,
-  }),
-  ausencias: ui.criarTelaDeAusencias({
-    api: ausenciasApi,
-    listarFuncionarios: () => listarTodosOsFuncionarios(funcionariosApi),
-    validar: (dados, dataAdmissao) => validarAusencia(dados, undefined, dataAdmissao),
-    ApiError,
-    podeGerenciar: (ausencia) => podeGerenciarAusencia(usuario, ausencia),
-    doFormulario: (lista) => funcionariosParaAusencias(usuario, lista),
-    doFiltro: (lista) => funcionariosDoFiltroDeAusencias(usuario, lista),
-  }),
-  usuarios: telaDeUsuarios(),
+    departamentos: ui.criarTelaDeCadastro(ui.DEPARTAMENTO, {
+      api: departamentosApi, validar: validarDepartamento, aoMudar: carregarVinculos, ApiError,
+    }),
+    cargos: ui.criarTelaDeCadastro(ui.CARGO, {
+      api: cargosApi, validar: validarCargo, aoMudar: carregarVinculos, ApiError,
+    }),
+    ausencias: ui.criarTelaDeAusencias({
+      api: ausenciasApi,
+      listarFuncionarios: () => listarTodosOsFuncionarios(funcionariosApi),
+      validar: (dados, dataAdmissao) => validarAusencia(dados, undefined, dataAdmissao),
+      ApiError,
+      podeGerenciar: (ausencia) => podeGerenciarAusencia(usuario, ausencia),
+      doFormulario: (lista) => funcionariosParaAusencias(usuario, lista),
+      doFiltro: (lista) => funcionariosDoFiltroDeAusencias(usuario, lista),
+    }),
+    usuarios: telaDeUsuarios(),
+    painel: ui.criarTelaDoPainel({ api: painelApi, ApiError }),
   };
 }
 
@@ -384,6 +385,8 @@ function ligarTelas() {
     }
   });
   ui.aoTrocarDeTela(abrirTela);
+  ui.configurarMenu();
+  ui.configurarAtalhos();
   ui.configurarTrocaDeSenha({ validar: validarTrocaDeSenha, enviar: authApi.trocarSenha, ApiError });
   ui.aoSair(sair);
   telas = criarTelas();

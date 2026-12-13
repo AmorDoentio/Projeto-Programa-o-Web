@@ -107,6 +107,7 @@ export function aoEntrar(handler) {
 export function aplicarPerfil(usuario) {
   document.body.dataset.perfil = usuario.perfil;
   elemento('#usuario-nome').textContent = nomeDoUsuario(usuario);
+  elemento('#usuario-iniciais').textContent = iniciais(nomeDoUsuario(usuario));
   elemento('#usuario-perfil').textContent = `Perfil: ${rotuloPerfil(usuario.perfil)}`;
 
   const telas = telasDoPerfil(usuario.perfil);
@@ -125,6 +126,36 @@ export function aplicarPerfil(usuario) {
   }
 
   elemento('#titulo-listagem').textContent = rh ? 'Funcionários' : 'Colegas';
+}
+
+/** "Carla Gestora" → "CG"; "admin@empresa.com.br" → "A". */
+export function iniciais(nome) {
+  const texto = String(nome ?? '').split('@')[0];
+  const palavras = texto.split(/[\s._-]+/u).filter((p) => /\p{L}/u.test(p));
+
+  if (palavras.length === 0) {
+    return '?';
+  }
+
+  const primeira = [...palavras[0]][0];
+  const ultima = palavras.length > 1 && !String(nome).includes('@') ? [...palavras[palavras.length - 1]][0] : '';
+
+  return (primeira + ultima).toUpperCase();
+}
+
+/** Atalhos do painel: abrem a tela e já põem o cursor no primeiro campo. */
+export function configurarAtalhos() {
+  const campos = {
+    'novo-funcionario': '#nome',
+    'nova-ausencia': '#ausencia-funcionario',
+    'novo-usuario': '#usuario-email',
+  };
+
+  document.querySelectorAll('[data-atalho]').forEach((atalho) => {
+    atalho.addEventListener('click', () => {
+      window.setTimeout(() => document.querySelector(campos[atalho.dataset.atalho])?.focus(), 50);
+    });
+  });
 }
 
 export function aoSair(handler) {
