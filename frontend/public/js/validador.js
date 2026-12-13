@@ -473,3 +473,92 @@ export function validarAusencia(dados, hoje = hojeIso(), dataAdmissao = '') {
 
   return semNulos(erros);
 }
+
+const SENHA_MINIMA = 8;
+const SENHA_MAXIMO_BYTES = 72;
+const PERFIS = ['rh', 'gestor', 'funcionario'];
+
+/**
+ * Regra de senha de backend/src/Domain/Senha.php: 8 caracteres ou mais, até
+ * 72 bytes (limite do bcrypt) e com letras e números. `rotulo` leva o artigo.
+ */
+export function erroDeSenha(senha, rotulo = 'A senha') {
+  const valor = String(senha ?? '');
+
+  if (valor === '') {
+    return `${rotulo} é obrigatória.`;
+  }
+
+  if ([...valor].length < SENHA_MINIMA) {
+    return `${rotulo} deve ter pelo menos ${SENHA_MINIMA} caracteres.`;
+  }
+
+  if (new TextEncoder().encode(valor).length > SENHA_MAXIMO_BYTES) {
+    return `${rotulo} deve ter no máximo ${SENHA_MAXIMO_BYTES} bytes.`;
+  }
+
+  if (!/\p{L}/u.test(valor) || !/\d/.test(valor)) {
+    return `${rotulo} deve ter letras e números.`;
+  }
+
+  return null;
+}
+
+/** Login: só confere se os dois campos vieram; a API diz se estão certos. */
+export function validarLogin({ email = '', senha = '' } = {}) {
+  return semNulos({
+    email: String(email).trim() === '' ? 'Informe o e-mail.' : null,
+    senha: String(senha) === '' ? 'Informe a senha.' : null,
+  });
+}
+
+/** Troca da própria senha, com a confirmação (que só existe no navegador). */
+export function validarTrocaDeSenha({ senha_atual: atual = '', nova_senha: nova = '', confirmacao = '' } = {}) {
+  let erroNova = erroDeSenha(nova, 'A nova senha');
+
+  if (erroNova === null && nova === atual) {
+    erroNova = 'A nova senha deve ser diferente da atual.';
+  }
+
+  return semNulos({
+    senha_atual: String(atual) === '' ? 'Informe a senha atual.' : null,
+    nova_senha: erroNova,
+    confirmacao: erroNova === null && confirmacao !== nova ? 'A confirmação não confere com a nova senha.' : null,
+  });
+}
+
+/**
+ * Acesso ao sistema (tela Usuários). Na edição, senha vazia mantém a atual.
+ * Gestor e funcionário precisam de um funcionário ligado; RH é opcional.
+ */
+export function validarUsuario(dados, { editando = false } = {}) {
+  const email = String(dados.email ?? '').trim().toLowerCase();
+  const perfil = String(dados.perfil ?? '');
+  const senha = String(dados.senha ?? '');
+  let erroEmail = null;
+
+  if (email === '') {
+    erroEmail = 'O e-mail é obrigatório.';
+  } else if (new TextEncoder().encode(email).length > EMAIL_MAXIMO || !PADRAO_EMAIL.test(email)) {
+    erroEmail = 'O e-mail informado é inválido.';
+  }
+
+  let erroPerfil = null;
+
+  if (perfil === '') {
+    erroPerfil = 'Selecione o perfil.';
+  } else if (!PERFIS.includes(perfil)) {
+    erroPerfil = 'O perfil deve ser "rh", "gestor" ou "funcionario".';
+  }
+
+  const semFuncionario = dados.funcionario_id === null || dados.funcionario_id === undefined || dados.funcionario_id === '';
+
+  return semNulos({
+    email: erroEmail,
+    perfil: erroPerfil,
+    funcionario_id: semFuncionario && (perfil === 'gestor' || perfil === 'funcionario')
+      ? 'Selecione o funcionário ligado a este acesso.'
+      : null,
+    senha: editando && senha === '' ? null : erroDeSenha(senha),
+  });
+}

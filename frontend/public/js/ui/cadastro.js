@@ -1,5 +1,6 @@
 import { salarioParaApi, salarioParaCampo, textoDaFaixa } from '../formatos.js';
 import { exibirMensagem } from './mensagens.js';
+import { rotuloPerfil } from '../perfil.js';
 
 /**
  * Telas de departamentos e cargos: um formulário (criar e editar) e uma
@@ -59,6 +60,46 @@ export const CARGO = {
   },
 };
 
+/** Células da tabela de usuários (acessos ao sistema), em texto. */
+export function celulasDeUsuario(usuario) {
+  return [
+    usuario.email,
+    usuario.perfil_rotulo ?? rotuloPerfil(usuario.perfil),
+    usuario.funcionario?.nome ?? '—',
+    usuario.ativo ? 'Ativo' : 'Inativo',
+  ];
+}
+
+/**
+ * Usuários: a senha só vai quando digitada (na edição, vazia mantém a
+ * atual) e o campo nunca é preenchido com a senha guardada.
+ */
+export const USUARIO = {
+  singular: 'usuário',
+  plural: 'usuarios',
+  artigo: 'o',
+  titulo: 'Usuário',
+  campos: ['email', 'perfil', 'funcionario_id', 'senha'],
+  primeiroCampo: 'email',
+  idDoForm: 'usuario',
+  nomeDe: (item) => item.email,
+  celulas: celulasDeUsuario,
+  ler: (form) => ({
+    email: form.elements.email.value.trim(),
+    perfil: form.elements.perfil.value,
+    funcionario_id: form.elements.funcionario_id.value === '' ? null : Number(form.elements.funcionario_id.value),
+    senha: form.elements.senha.value,
+    ativo: form.elements.ativo.checked,
+  }),
+  preencher: (form, item) => {
+    form.elements.email.value = item.email;
+    form.elements.perfil.value = item.perfil;
+    form.elements.funcionario_id.value = item.funcionario === null ? '' : String(item.funcionario.id);
+    form.elements.senha.value = '';
+    form.elements.ativo.checked = item.ativo;
+  },
+};
+
 /**
  * Liga uma tela de cadastro à API.
  *
@@ -68,8 +109,10 @@ export const CARGO = {
  *   excluir, para atualizar os selects da tela de funcionários) e ApiError
  */
 export function criarTelaDeCadastro(tipo, { api, validar, aoMudar = () => {}, ApiError }) {
-  const form = document.querySelector(`#form-${tipo.singular}`);
-  const titulo = document.querySelector(`#titulo-form-${tipo.singular}`);
+  const idDoForm = tipo.idDoForm ?? tipo.singular;
+  const nomeDe = tipo.nomeDe ?? ((item) => item.nome);
+  const form = document.querySelector(`#form-${idDoForm}`);
+  const titulo = document.querySelector(`#titulo-form-${idDoForm}`);
   const corpo = document.querySelector(`#corpo-${tipo.plural}`);
   const vazio = document.querySelector(`#vazio-${tipo.plural}`);
   const botaoSalvar = form.querySelector('[data-botao="salvar"]');
@@ -132,11 +175,11 @@ export function criarTelaDeCadastro(tipo, { api, validar, aoMudar = () => {}, Ap
     limparErros();
     form.elements.id.value = String(item.id);
     tipo.preencher(form, item);
-    titulo.textContent = `Editar ${tipo.singular}: ${item.nome}`;
+    titulo.textContent = `Editar ${tipo.singular}: ${nomeDe(item)}`;
     botaoSalvar.textContent = 'Salvar alterações';
     botaoCancelar.hidden = false;
     form.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    form.elements.nome.focus({ preventScroll: true });
+    form.elements[tipo.primeiroCampo ?? 'nome'].focus({ preventScroll: true });
   }
 
   function tratarErro(erro, padrao, { destacarCampos = false } = {}) {
@@ -183,8 +226,8 @@ export function criarTelaDeCadastro(tipo, { api, validar, aoMudar = () => {}, Ap
     const grupo = document.createElement('div');
     grupo.className = 'grupo-acoes';
     grupo.append(
-      botao('Editar', `Editar ${item.nome}`, 'botao-acao', item, () => iniciarEdicao(item)),
-      botao('Excluir', `Excluir ${item.nome}`, 'botao-acao botao-acao--perigo', item, () => excluir(item)),
+      botao('Editar', `Editar ${nomeDe(item)}`, 'botao-acao', item, () => iniciarEdicao(item)),
+      botao('Excluir', `Excluir ${nomeDe(item)}`, 'botao-acao botao-acao--perigo', item, () => excluir(item)),
     );
     acoes.append(grupo);
     tr.append(acoes);
@@ -224,7 +267,7 @@ export function criarTelaDeCadastro(tipo, { api, validar, aoMudar = () => {}, Ap
     }
 
     const dados = tipo.ler(form);
-    const erros = validar(dados);
+    const erros = validar(dados, { editando: idEmEdicao() !== null });
 
     if (Object.keys(erros).length > 0) {
       mostrarErros(erros);
@@ -241,7 +284,7 @@ export function criarTelaDeCadastro(tipo, { api, validar, aoMudar = () => {}, Ap
     try {
       if (id === null) {
         const criado = await api.criar(dados);
-        avisar(`${tipo.titulo} "${criado.nome}" cadastrado com sucesso.`, 'sucesso');
+        avisar(`${tipo.titulo} "${nomeDe(criado)}" cadastrado com sucesso.`, 'sucesso');
       } else {
         await api.atualizar(id, dados);
         avisar(`${tipo.titulo} atualizado com sucesso.`, 'sucesso');
@@ -271,7 +314,7 @@ export function criarTelaDeCadastro(tipo, { api, validar, aoMudar = () => {}, Ap
       return;
     }
 
-    if (!window.confirm(`Excluir ${tipo.artigo} ${tipo.singular} "${item.nome}"?`)) {
+    if (!window.confirm(`Excluir ${tipo.artigo} ${tipo.singular} "${nomeDe(item)}"?`)) {
       return;
     }
 

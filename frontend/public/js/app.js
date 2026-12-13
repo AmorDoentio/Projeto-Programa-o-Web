@@ -1,10 +1,21 @@
 import {
-  ApiError, ausenciasApi, cargosApi, departamentosApi, funcionariosApi, listarTodosOsFuncionarios,
+  ApiError, ausenciasApi, authApi, cargosApi, departamentosApi, funcionariosApi, listarTodosOsFuncionarios,
+  quandoASessaoExpirar, usuariosApi,
 } from './api.js';
 import {
+  funcionariosDoFiltroDeAusencias, funcionariosParaAusencias, podeGerenciarAusencia, telaPermitida,
+} from './perfil.js';
+import {
   validarAusencia, validarCargo, validarDepartamento, validarDesligamento, validarFuncionario,
+  validarLogin, validarTrocaDeSenha, validarUsuario,
 } from './validador.js';
 import * as ui from './ui.js';
+
+/** Usuário da sessão (GET /auth/me ou a resposta do login). */
+let usuario = null;
+
+/** As telas só são ligadas uma vez, no primeiro login da página. */
+let telas = null;
 
 /**
  * Trava de envio: a validação roda no cliente, mas o envio é assíncrono,
@@ -262,7 +273,8 @@ async function excluirFuncionario(funcionario) {
   }
 }
 
-const telas = {
+function criarTelas() {
+  return {
   departamentos: ui.criarTelaDeCadastro(ui.DEPARTAMENTO, {
     api: departamentosApi, validar: validarDepartamento, aoMudar: carregarVinculos, ApiError,
   }),
@@ -274,25 +286,83 @@ const telas = {
     listarFuncionarios: () => listarTodosOsFuncionarios(funcionariosApi),
     validar: (dados, dataAdmissao) => validarAusencia(dados, undefined, dataAdmissao),
     ApiError,
+    podeGerenciar: (ausencia) => podeGerenciarAusencia(usuario, ausencia),
+    doFormulario: (lista) => funcionariosParaAusencias(usuario, lista),
+    doFiltro: (lista) => funcionariosDoFiltroDeAusencias(usuario, lista),
   }),
-};
+  usuarios: telaDeUsuarios(),
+  };
+}
+
+/** Usuários (só RH): antes da lista, o select de funcionários do formulário. */
+function telaDeUsuarios() {
+  const tela = ui.criarTelaDeCadastro(ui.USUARIO, { api: usuariosApi, validar: validarUsuario, ApiError });
+
+  return {
+    carregar: async () => {
+      try {
+        const funcionarios = await listarTodosOsFuncionarios(funcionariosApi);
+        ui.preencherSelect(
+          document.querySelector('#usuario-funcionario'),
+          funcionarios.map((f) => ({ id: f.id, nome: f.situacao === 'desligado' ? `${f.nome} (desligado)` : f.nome })),
+          'Nenhum (só para perfil RH)',
+        );
+      } catch (erro) {
+        if (erro instanceof ApiError) {
+          ui.exibirMensagem(erro.message, 'erro', '#mensagem-usuarios');
+        }
+      }
+
+      return tela.carregar();
+    },
+  };
+}
 
 /**
  * Troca de aba. Voltar para Funcionários recarrega a lista, porque um nome
  * de departamento ou cargo (ou uma férias em andamento) pode ter mudado na
  * outra tela.
  */
-function abrirTela(nome) {
+function abrirTela(pedida) {
+  if (usuario === null) {
+    return;
+  }
+
+  // Endereço de uma aba que o perfil não tem (#usuarios para um gestor):
+  // vai para a primeira permitida, sem pedir nada à API.
+  const nome = telaPermitida(usuario.perfil, pedida);
+
+  if (nome !== pedida) {
+    window.history.replaceState(null, '', `#${nome}`);
+  }
+
   ui.mostrarTela(nome);
 
   if (nome === 'funcionarios') {
     carregarFuncionarios();
+    carregarMeusDados();
   } else {
     telas[nome].carregar();
   }
 }
 
-function iniciar() {
+/** Cartão "Meus dados" de quem não é RH: o próprio cadastro completo. */
+async function carregarMeusDados() {
+  if (usuario.perfil === 'rh' || usuario.funcionario === null) {
+    ui.mostrarMeusDados(null);
+    return;
+  }
+
+  try {
+    ui.mostrarMeusDados(await funcionariosApi.buscar(usuario.funcionario.id));
+  } catch (erro) {
+    ui.mostrarMeusDados(null);
+    tratarErro(erro, 'Não foi possível carregar os seus dados.');
+  }
+}
+
+/** Liga os eventos das telas: uma vez por carregamento da página. */
+function ligarTelas() {
   ui.limitarDatasAteHoje();
   ui.aoSubmeter(salvar);
   ui.aoCancelarEdicao(() => {
@@ -314,8 +384,111 @@ function iniciar() {
     }
   });
   ui.aoTrocarDeTela(abrirTela);
+  ui.configurarTrocaDeSenha({ validar: validarTrocaDeSenha, enviar: authApi.trocarSenha, ApiError });
+  ui.aoSair(sair);
+  telas = criarTelas();
+}
+
+/** Depois do login (ou com uma sessão que já existia): monta a interface do perfil. */
+function entrarNaAplicacao(quem) {
+  usuario = quem;
+  ui.aplicarPerfil(usuario);
+  ui.esconderLogin();
+
+  if (telas === null) {
+    ligarTelas();
+  }
+
   carregarVinculos();
   abrirTela(ui.telaAtual());
+}
+
+let entrando = false;
+
+async function entrar() {
+  if (entrando) {
+    return;
+  }
+
+  const { email, senha } = ui.obterDadosDoLogin();
+  const erros = validarLogin({ email, senha });
+  ui.mostrarErrosDoLogin(erros);
+
+  if (Object.keys(erros).length > 0) {
+    return;
+  }
+
+  entrando = true;
+  ui.definirLoginEmAndamento(true);
+
+  try {
+    const quem = await authApi.entrar(email, senha);
+
+    // Outra pessoa entrando na mesma aba depois de uma sessão expirada:
+    // recarrega para nenhuma tela guardar dados do usuário anterior.
+    if (telas !== null && usuario !== null && quem.id !== usuario.id) {
+      window.location.reload();
+      return;
+    }
+
+    entrarNaAplicacao(quem);
+  } catch (erro) {
+    if (erro instanceof ApiError) {
+      // 401 senha errada, 403 acesso desativado, 429 muitas tentativas.
+      ui.mostrarErrosDoLogin(erro.status === 422 ? erro.fields : {});
+      ui.avisarNoLogin(erro.message, 'erro');
+    } else {
+      console.error(erro);
+      ui.avisarNoLogin('Não foi possível entrar. Tente de novo.', 'erro');
+    }
+  } finally {
+    entrando = false;
+    ui.definirLoginEmAndamento(false);
+  }
+}
+
+async function sair() {
+  try {
+    await authApi.sair();
+  } catch {
+    // Mesmo sem resposta, a tela volta ao login; o cookie expira sozinho.
+  }
+
+  // Recarregar limpa listas, formulários e estado de todas as telas.
+  window.location.hash = '';
+  window.location.reload();
+}
+
+/** 401 em qualquer pedido: a sessão acabou (expirou, saiu em outra aba, senha trocada). */
+function sessaoPerdida() {
+  if (!document.querySelector('#tela-login').hidden) {
+    return;
+  }
+
+  ui.fecharDialogos();
+  ui.mostrarLogin('Sua sessão terminou. Entre novamente para continuar.', 'info');
+}
+
+async function iniciar() {
+  ui.aoEntrar(entrar);
+
+  try {
+    entrarNaAplicacao(await authApi.eu());
+  } catch (erro) {
+    if (erro instanceof ApiError && erro.status === 401) {
+      ui.mostrarLogin();
+      return;
+    }
+
+    ui.mostrarLogin(
+      erro instanceof ApiError ? erro.message : 'Não foi possível falar com o servidor.',
+      'erro',
+    );
+  } finally {
+    // Só depois da primeira consulta: sem sessão ao abrir a página não é
+    // "sessão terminou", é só a tela de login.
+    quandoASessaoExpirar(sessaoPerdida);
+  }
 }
 
 iniciar();

@@ -558,3 +558,140 @@ tbody tr:hover {
     padding: 1.15rem;
   }
 }
+
+/* ---------- Fase 5: login, sessão e perfis ---------- */
+
+/* O que cada perfil não vê. A API já não manda esses dados (ou responde
+   403); aqui só se evita mostrar coluna vazia ou botão que daria erro. */
+body:not([data-perfil="rh"]) .so-rh,
+body:not([data-perfil="rh"]) .col-rh,
+body[data-perfil="rh"] .so-nao-rh,
+body[data-perfil="funcionario"] .so-gestao,
+body[data-perfil="funcionario"] .col-gestao,
+body[data-perfil="funcionario"] .col-equipe {
+  display: none !important;
+}
+
+.login {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+  background: linear-gradient(160deg, var(--cor-primaria) 0%, var(--cor-primaria-escura) 100%);
+}
+
+.login-cartao {
+  width: min(420px, 100%);
+}
+
+.login-cartao h1 {
+  margin: 0 0 0.25rem;
+  font-size: 1.5rem;
+  color: var(--cor-primaria-escura);
+}
+
+.login-subtitulo {
+  margin: 0 0 1.25rem;
+  color: var(--cor-texto-suave);
+}
+
+.login-cartao .acoes-formulario button {
+  width: 100%;
+}
+
+.topo-linha {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+
+.sessao {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.sessao-usuario {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  margin-right: 0.25rem;
+}
+
+.sessao-nome {
+  font-weight: 600;
+}
+
+.selo-perfil {
+  font-size: 0.8rem;
+  opacity: 0.9;
+}
+
+.botao-topo {
+  padding: 0.4rem 0.8rem;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  border-radius: 8px;
+  background: transparent;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.botao-topo:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.botao-topo:focus-visible {
+  outline: 3px solid #ffffff;
+  outline-offset: 2px;
+}
+
+.ficha {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 0.75rem 1.5rem;
+  margin: 1rem 0 0;
+}
+
+.ficha div {
+  min-width: 0;
+}
+
+.ficha dt {
+  font-size: 0.8rem;
+  color: var(--cor-texto-suave);
+}
+
+.ficha dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.campo-caixa {
+  justify-content: flex-end;
+}
+
+.campo-caixa label {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  font-weight: 600;
+}
+
+.campo-caixa input {
+  width: auto;
+}
+
+.selo--inativo {
+  background: #eceff3;
+  color: var(--cor-texto-suave);
+}
+
+@media (max-width: 600px) {
+  .sessao-usuario {
+    align-items: flex-start;
+  }
+}

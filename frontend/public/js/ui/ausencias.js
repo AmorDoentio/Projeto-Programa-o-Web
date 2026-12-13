@@ -64,10 +64,15 @@ function preencher(select, opcoes, primeira) {
  * @param {object} dependencias api (listar/criar/atualizar/remover),
  *   listarFuncionarios (todos, para os selects), validar
  *   (dados, dataAdmissao → erros), ApiError e aoMudar (depois de salvar ou
- *   excluir, para a lista de funcionários mostrar quem está de férias)
+ *   excluir, para a lista de funcionários mostrar quem está de férias);
+ *   podeGerenciar (ausência → mostra Editar/Excluir), doFormulario e
+ *   doFiltro (quem entra em cada select), que mudam conforme o perfil
  */
 export function criarTelaDeAusencias({
   api, listarFuncionarios, validar, ApiError, aoMudar = () => {},
+  podeGerenciar = () => true,
+  doFormulario = (lista) => lista,
+  doFiltro = (lista) => lista,
 }) {
   const form = elemento('#form-ausencia');
   const filtros = elemento('#filtros-ausencias');
@@ -217,6 +222,7 @@ export function criarTelaDeAusencias({
     situacao.append(selo);
 
     const acoes = document.createElement('td');
+    acoes.className = 'col-gestao';
     const grupo = document.createElement('div');
     grupo.className = 'grupo-acoes';
     const descricao = `${rotuloTipoAusencia(ausencia.tipo)} de ${ausencia.funcionario.nome}`;
@@ -225,6 +231,11 @@ export function criarTelaDeAusencias({
       const aviso = document.createElement('span');
       aviso.className = 'sem-acoes';
       aviso.textContent = 'Histórico';
+      grupo.append(aviso);
+    } else if (!podeGerenciar(ausencia)) {
+      const aviso = document.createElement('span');
+      aviso.className = 'sem-acoes';
+      aviso.textContent = 'Só consulta';
       grupo.append(aviso);
     } else {
       grupo.append(
@@ -288,13 +299,17 @@ export function criarTelaDeAusencias({
   async function carregarFuncionarios() {
     try {
       funcionarios = await listarFuncionarios();
-      const ativos = opcoesDeFuncionario(funcionarios, { incluirDesligados: false });
+      const ativos = opcoesDeFuncionario(doFormulario(funcionarios), { incluirDesligados: false });
       preencher(
         form.elements.funcionario_id,
         ativos,
         ativos.length === 0 ? 'Cadastre um funcionário primeiro' : 'Selecione...',
       );
-      preencher(filtros.elements.funcionario_id, opcoesDeFuncionario(funcionarios, { incluirDesligados: true }), 'Todos');
+      preencher(
+        filtros.elements.funcionario_id,
+        opcoesDeFuncionario(doFiltro(funcionarios), { incluirDesligados: true }),
+        'Todos',
+      );
     } catch (erro) {
       tratarErro(erro, 'Não foi possível carregar os funcionários.');
     }

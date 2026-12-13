@@ -57,6 +57,20 @@ export function queryDaListagem({
 }
 
 /**
+ * Quem a aplicação avisa quando a API responde 401 (sessão expirada ou
+ * encerrada em outra aba): app.js mostra a tela de login. Fica fora de
+ * criarRequisicao para valer para todos os clientes de uma vez.
+ */
+let aoPerderSessao = () => {};
+
+export function quandoASessaoExpirar(handler) {
+  aoPerderSessao = handler;
+}
+
+/** No login, 401 é "senha errada", não sessão perdida. */
+const SEM_AVISO_DE_SESSAO = ['/auth/login'];
+
+/**
  * Função de pedido à API: JSON de ida e volta, erros como ApiError.
  *
  * `baseUrl` e `fetchImpl` entram por parâmetro para permitir testes
@@ -65,10 +79,14 @@ export function queryDaListagem({
 function criarRequisicao({
   baseUrl = API_BASE_URL,
   fetchImpl = (entrada, opcoes) => globalThis.fetch(entrada, opcoes),
+  aoNaoAutenticado = () => aoPerderSessao(),
 } = {}) {
   return async function request(path, { method = 'GET', body } = {}) {
+    // same-origin: o cookie de sessão (HttpOnly) vai junto; o JavaScript
+    // nunca vê o token.
     const options = {
       method,
+      credentials: 'same-origin',
       headers: { Accept: 'application/json' },
     };
 
@@ -96,6 +114,10 @@ function criarRequisicao({
 
     if (!response.ok) {
       const erro = payload?.error;
+
+      if (response.status === 401 && !SEM_AVISO_DE_SESSAO.includes(path)) {
+        aoNaoAutenticado();
+      }
 
       throw new ApiError(
         erro?.message ?? `Erro inesperado (HTTP ${response.status}).`,
@@ -231,8 +253,26 @@ export async function listarTodosOsFuncionarios(api) {
   return todos;
 }
 
+/** Login, sessão e troca da própria senha. */
+export function criarAuthApi(opcoes = {}) {
+  const request = criarRequisicao(opcoes);
+
+  return {
+    entrar: async (email, senha) => (await request('/auth/login', { method: 'POST', body: { email, senha } })).data,
+    sair: async () => request('/auth/logout', { method: 'POST' }),
+    /** Usuário da sessão atual; ApiError 401 se não houver sessão. */
+    eu: async () => (await request('/auth/me')).data,
+    trocarSenha: async (senhaAtual, novaSenha) => request('/auth/senha', {
+      method: 'PUT',
+      body: { senha_atual: senhaAtual, nova_senha: novaSenha },
+    }),
+  };
+}
+
 /** Instâncias usadas pela aplicação, com a configuração padrão. */
 export const funcionariosApi = criarFuncionariosApi();
 export const departamentosApi = criarCadastroApi('departamentos');
 export const cargosApi = criarCadastroApi('cargos');
 export const ausenciasApi = criarAusenciasApi();
+export const usuariosApi = criarCadastroApi('usuarios');
+export const authApi = criarAuthApi();

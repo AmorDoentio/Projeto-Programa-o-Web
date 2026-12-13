@@ -1,10 +1,11 @@
 /**
- * Abas do topo: Funcionários, Departamentos, Cargos e Férias e afastamentos.
+ * Abas do topo: Funcionários, Departamentos, Cargos, Férias e afastamentos
+ * e Usuários (as que o perfil não usa ficam escondidas).
  * A tela escolhida fica no endereço (#departamentos), então recarregar a
  * página ou usar o "voltar" do navegador mantém o usuário onde estava.
  */
 
-export const TELAS = ['funcionarios', 'departamentos', 'cargos', 'ausencias'];
+export const TELAS = ['funcionarios', 'departamentos', 'cargos', 'ausencias', 'usuarios'];
 
 /** "#cargos" → "cargos"; qualquer outra coisa → "funcionarios". */
 export function telaDoHash(hash) {

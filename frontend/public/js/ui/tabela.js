@@ -99,18 +99,26 @@ function criarLinha(funcionario, acoes) {
     linha.className = 'linha-desligada';
   }
 
+  // A API manda menos campos conforme o perfil (visao "profissional" ou
+  // "diretorio"): o que não veio aparece como "—", e as colunas que o
+  // perfil nunca vê ficam escondidas pelo CSS (col-rh, col-equipe).
   linha.append(
     criarCelula(funcionario.nome),
-    criarCelula(formatarCpf(funcionario.cpf), 'celula-numero'),
+    criarCelula(funcionario.cpf === undefined ? '—' : formatarCpf(funcionario.cpf), 'celula-numero col-rh'),
     criarCelulaContato(funcionario),
     criarCelulaVinculo(funcionario),
-    criarCelula(formatarData(funcionario.data_admissao), 'celula-numero'),
-    criarCelula(formatarMoeda(funcionario.salario), 'celula-numero'),
+    criarCelula(textoOuTraco(funcionario.data_admissao, formatarData), 'celula-numero col-equipe'),
+    criarCelula(textoOuTraco(funcionario.salario, formatarMoeda), 'celula-numero col-rh'),
     criarCelulaSituacao(funcionario),
     criarCelulaAcoes(funcionario, acoes),
   );
 
   return linha;
+}
+
+/** Valor formatado, ou "—" quando o perfil não recebe o campo. */
+export function textoOuTraco(valor, formatar = String) {
+  return valor === undefined || valor === null || valor === '' ? '—' : formatar(valor);
 }
 
 function criarCelula(texto, classe = '') {
@@ -156,6 +164,14 @@ function criarCelulaVinculo(funcionario) {
 
 function criarCelulaSituacao(funcionario) {
   const celula = document.createElement('td');
+  celula.className = 'col-equipe';
+
+  if (funcionario.situacao === undefined) {
+    celula.textContent = '—';
+
+    return celula;
+  }
+
   const selo = document.createElement('span');
   selo.className = `selo selo--${funcionario.situacao}`;
   selo.textContent = rotuloSituacao(funcionario.situacao);
@@ -193,6 +209,7 @@ function botao(texto, rotulo, classe, id, aoClicar) {
 /** Desligado é histórico: sem editar, desligar nem excluir. */
 function criarCelulaAcoes(funcionario, { aoEditar, aoDesligar, aoRemover }) {
   const celula = document.createElement('td');
+  celula.className = 'col-rh';
   const grupo = document.createElement('div');
   grupo.className = 'grupo-acoes';
 

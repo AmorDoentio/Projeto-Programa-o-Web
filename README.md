@@ -7,10 +7,10 @@ Programação Web.
 **Sem frameworks.** Apenas Apache, PHP 8.3, JavaScript (módulos ES nativos), HTML, CSS, SQLite e Docker.
 Nada de Laravel, React, Composer ou `npm install`.
 
-> Estado atual: **Fase 4 de 8**. Os defeitos do projeto original foram corrigidos (Fase 1), o cadastro
+> Estado atual: **Fase 5 de 8**. Os defeitos do projeto original foram corrigidos (Fase 1), o cadastro
 > genérico de pessoas virou o cadastro de funcionários (Fase 2), entraram departamentos e cargos com
-> faixa salarial (Fase 3) e o registro de férias e afastamentos (Fase 4). Login e o novo visual vêm nas
-> próximas fases (ver [Roteiro](#9-roteiro)).
+> faixa salarial (Fase 3), o registro de férias e afastamentos (Fase 4) e o login com perfis de acesso
+> (Fase 5). O novo visual e os dados de demonstração vêm nas próximas fases (ver [Roteiro](#9-roteiro)).
 
 ---
 
@@ -23,6 +23,14 @@ docker compose up --build
 ```
 
 Aguarde o backend ficar `healthy` e acesse **<http://localhost:8080>**.
+
+**Primeiro acesso**: na criação do banco, se não houver nenhum usuário, o sistema cria um acesso de RH
+com o e-mail `admin@empresa.com.br` e a senha `Admin1234`. Troque a senha pelo botão "Trocar senha"
+no topo, ou defina outras credenciais antes de subir:
+
+```bash
+ADMIN_EMAIL=rh@minhaempresa.com.br ADMIN_SENHA='OutraSenha123' docker compose up --build
+```
 
 ```bash
 docker compose down          # para, mantendo o banco (volume)
@@ -60,6 +68,23 @@ de CORS.
 - **Desligamento**: registra a data e muda a situação para "desligado". O cadastro **não é apagado**:
   fica como histórico e não pode mais ser alterado nem excluído.
 - **Exclusão**: só para um cadastro feito por engano, e nunca de um funcionário desligado.
+- **Login e perfis**: cada acesso tem um perfil. As regras valem na API; a tela só esconde o que o
+  perfil não usa.
+
+| O que                          | RH                 | Gestor                                        | Funcionário                         |
+| ------------------------------ | ------------------ | --------------------------------------------- | ----------------------------------- |
+| Telas                          | todas + Usuários   | Funcionários e Férias                         | Funcionários e Férias               |
+| Próprio cadastro               | completo           | completo ("Meus dados")                       | completo ("Meus dados")             |
+| Colegas do mesmo departamento  | completo           | dados profissionais (sem CPF, RG, nascimento e salário) | nome, e-mail, telefone, departamento e cargo |
+| Demais funcionários            | completo           | nome, e-mail, telefone, departamento e cargo  | nome, e-mail, telefone, departamento e cargo |
+| Desligados                     | sim                | não                                           | não                                 |
+| Faixa salarial dos cargos      | sim                | não                                           | não                                 |
+| Cadastrar/alterar funcionários, departamentos e cargos | sim | não                          | não                                 |
+| Férias e afastamentos          | todos              | registra os da equipe (menos os próprios); consulta os seus | só consulta os seus     |
+| Usuários (acessos)             | cria, altera, desativa, exclui | não                               | não                                 |
+
+  O gestor é o gestor do departamento do funcionário ligado ao acesso dele. Todo acesso de gestor
+  ou funcionário fica ligado a um funcionário (um acesso por funcionário); o RH pode não ter cadastro.
 
 ### Regras de validação
 
@@ -133,6 +158,25 @@ Pelo proxy: `http://localhost:8080/api`. Direto: `http://localhost:8081`.
 | `GET`    | `/ausencias/{id}`                     | Busca uma ausência                 | `200`   |
 | `PUT`    | `/ausencias/{id}`                     | Atualiza (o funcionário não muda)  | `200`   |
 | `DELETE` | `/ausencias/{id}`                     | Exclui                             | `204`   |
+| `POST`   | `/auth/login`                         | Entra (`email`, `senha`); devolve o usuário e grava o cookie | `200` |
+| `POST`   | `/auth/logout`                        | Sai (apaga a sessão e o cookie)    | `204`   |
+| `GET`    | `/auth/me`                            | Usuário da sessão                  | `200`   |
+| `PUT`    | `/auth/senha`                         | Troca a própria senha (`senha_atual`, `nova_senha`) | `204` |
+| `GET`    | `/usuarios`                           | Lista os acessos (só RH)           | `200`   |
+| `GET`    | `/usuarios/{id}`                      | Busca um acesso (só RH)            | `200`   |
+| `POST`   | `/usuarios`                           | Cria (`email`, `perfil`, `funcionario_id`, `senha`, `ativo`) | `201` |
+| `PUT`    | `/usuarios/{id}`                      | Altera (senha vazia mantém a atual) | `200`  |
+| `DELETE` | `/usuarios/{id}`                      | Exclui (não o próprio acesso)      | `204`   |
+
+Fora `/health` e `/auth/login`, toda rota exige sessão: sem ela a resposta é `401 nao_autenticado`;
+com um perfil sem permissão, `403 acesso_negado`. Na listagem de funcionários, cada item traz `visao`
+(`completa`, `profissional` ou `diretorio`), que diz quais campos vieram (ver a tabela de perfis).
+
+**Sessão**: o login devolve o cookie `sessao` com `HttpOnly` (o JavaScript não lê o token),
+`SameSite=Strict` (outro site não consegue usá-lo) e `Secure` quando o acesso é por HTTPS. Vale 8 horas.
+O banco guarda só o hash SHA-256 do token, e a senha com `password_hash` (bcrypt). Depois de 5 tentativas
+erradas para o mesmo e-mail em 15 minutos, o login responde `429` até o intervalo passar. Trocar a senha
+encerra as outras sessões do mesmo acesso.
 
 Parâmetros da listagem de funcionários: `busca`, `situacao` (`ativo`, `afastado`, `desligado`),
 `departamento_id`, `cargo_id`, `pagina` (a partir de 1) e `por_pagina` (1 a 100, padrão 10).
@@ -196,27 +240,35 @@ Parâmetros de `/ausencias`: `funcionario_id`, `tipo`, `situacao` (`atuais` = em
 
 ### Exemplos com curl
 
+Os pedidos precisam da sessão: entre primeiro e guarde o cookie num arquivo (`-c`), depois envie-o
+em cada chamada (`-b`).
+
 ```bash
-curl -X POST http://localhost:8080/api/departamentos \
+curl -c sessao.txt -X POST http://localhost:8080/api/auth/login \
+  -H 'Content-Type: application/json' -d '{"email":"admin@empresa.com.br","senha":"Admin1234"}'
+
+alias api='curl -b sessao.txt'
+
+api -X POST http://localhost:8080/api/departamentos \
   -H 'Content-Type: application/json' -d '{"nome":"Tecnologia","descricao":"Sistemas e suporte"}'
 
-curl -X POST http://localhost:8080/api/cargos \
+api -X POST http://localhost:8080/api/cargos \
   -H 'Content-Type: application/json' -d '{"nome":"Analista","salario_minimo":"3000","salario_maximo":"6000"}'
 
-curl 'http://localhost:8080/api/funcionarios?busca=jose&situacao=ativo&departamento_id=1'
+api 'http://localhost:8080/api/funcionarios?busca=jose&situacao=ativo&departamento_id=1'
 
-curl -X POST http://localhost:8080/api/funcionarios \
+api -X POST http://localhost:8080/api/funcionarios \
   -H 'Content-Type: application/json' \
   -d '{"nome":"José da Silva","cpf":"529.982.247-25","rg":"MG-12.345.678","data_nascimento":"1990-05-10",
        "email":"jose@empresa.com.br","telefone":"(31) 98765-4321","departamento_id":1,"cargo_id":1,
        "salario":"4500.50","data_admissao":"2020-01-15"}'
 
-curl -X POST http://localhost:8080/api/funcionarios/1/ausencias \
+api -X POST http://localhost:8080/api/funcionarios/1/ausencias \
   -H 'Content-Type: application/json' -d '{"tipo":"ferias","data_inicio":"2027-01-04","data_fim":"2027-01-18"}'
 
-curl 'http://localhost:8080/api/ausencias?situacao=atuais'
+api 'http://localhost:8080/api/ausencias?situacao=atuais'
 
-curl -X POST http://localhost:8080/api/funcionarios/1/desligamento \
+api -X POST http://localhost:8080/api/funcionarios/1/desligamento \
   -H 'Content-Type: application/json' -d '{"data_desligamento":"2024-03-31"}'
 ```
 
@@ -255,15 +307,15 @@ que recusam períodos sobrepostos do mesmo funcionário, inclusive em dois pedid
 ├── docker-compose.yml          # aplicação + perfil "testes"
 ├── backend/
 │   ├── bin/init-db.php         # aplica as migrações na subida do container
-│   ├── database/migrations/    # 001_funcionarios.sql, 002_departamentos_cargos.sql, 003_ausencias.sql
+│   ├── database/migrations/    # 001_funcionarios, 002_departamentos_cargos, 003_ausencias, 004_usuarios
 │   ├── docker/                 # vhost do Apache, php.ini, entrypoint
 │   ├── public/index.php        # único ponto de entrada da API
 │   ├── src/
 │   │   ├── Bootstrap.php       # monta as dependências (composition root)
 │   │   ├── Routes.php          # tabela de rotas
 │   │   ├── Controller/         # HTTP <-> serviço
-│   │   ├── Service/            # regras de negócio (únicos, desligamento, faixa, vínculos, ausências)
-│   │   ├── Domain/             # Funcionario, Departamento, Cargo, Ausencia, Dinheiro, Cpf, Data, validadores
+│   │   ├── Service/            # regras de negócio (únicos, desligamento, faixa, vínculos, ausências, login, usuários)
+│   │   ├── Domain/             # Funcionario, Departamento, Cargo, Ausencia, Usuario, Perfil, Acesso, Senha, Dinheiro, Cpf, Data
 │   │   ├── Repository/         # interface, implementação PDO, filtro e página
 │   │   ├── Database/           # conexão PDO e Migrator
 │   │   ├── Http/               # Request, Response, Router, Cors, ErrorHandler, Presenter
@@ -279,7 +331,8 @@ que recusam períodos sobrepostos do mesmo funcionário, inclusive em dois pedid
 │   │       ├── validador.js    # mesmas regras da API
 │   │       ├── formatos.js     # telefone, datas, dinheiro
 │   │       ├── cpf.js
-│   │       ├── ui/             # abas, formulário, tabela, filtros, desligamento, cadastros, ausências
+│   │       ├── perfil.js       # o que cada perfil vê na tela (a API é quem decide)
+│   │       ├── ui/             # abas, formulário, tabela, filtros, desligamento, cadastros, ausências, sessão
 │   │       └── app.js          # orquestração
 │   └── tests/                  # suíte do navegador, rodada no Node
 └── scripts/smoke-test.sh       # teste de fumaça com curl
@@ -306,9 +359,9 @@ cd frontend && node tests/rodar.js
 
 | Suíte            | Casos | O que cobre |
 | ---------------- | ----: | ----------- |
-| Unidade (PHP)    | 327   | CPF, validação de cada campo, serviço, filtros, migrações (incluindo a 002 sobre um banco da Fase 2), departamentos e cargos (nome único, faixa, exclusão bloqueada), férias e afastamentos (limites, admissão, sobreposição, gatilhos do banco, desligado), erros e o contrato do repositório rodado no SQLite e num dublê em memória |
-| HTTP (PHP)       | 117   | CRUD, duplicados, busca/filtros/paginação, desligamento e 409, departamentos e cargos (faixa, em uso), férias e afastamentos (regras, filtros, desligamento), protocolo (404, 405, 415, CORS, HEAD, OPTIONS, Location atrás do proxy) |
-| Frontend (Node)  | 201   | as mesmas regras de validação do backend (inclusive a faixa do cargo e as das ausências), máscaras, formatos, cliente HTTP, abas e textos das telas |
+| Unidade (PHP)    | 365   | CPF, validação de cada campo, serviço, filtros, migrações (incluindo a 002 sobre um banco da Fase 2), departamentos e cargos (nome único, faixa, exclusão bloqueada), férias e afastamentos (limites, admissão, sobreposição, gatilhos do banco, desligado), login e perfis (senha, sessão, bloqueio por tentativas, visões por perfil, usuários), erros e o contrato do repositório rodado no SQLite e num dublê em memória |
+| HTTP (PHP)       | 140   | CRUD, duplicados, busca/filtros/paginação, desligamento e 409, departamentos e cargos (faixa, em uso), férias e afastamentos (regras, filtros, desligamento), login, cookie, 401/403/429 e o que cada perfil recebe, protocolo (404, 405, 415, CORS, HEAD, OPTIONS, Location atrás do proxy) |
+| Frontend (Node)  | 251   | as mesmas regras de validação do backend (inclusive a faixa do cargo, as das ausências e a de senha), máscaras, formatos, cliente HTTP (cookie e aviso de sessão perdida), abas, telas e o que cada perfil vê |
 
 A suíte HTTP roda contra o serviço `backend-testes`, com banco em memória, porque ela desliga
 funcionários, e desligado não pode ser apagado. O banco de demonstração nunca recebe dados de teste.
@@ -333,6 +386,11 @@ funcionários, e desligado não pode ser apagado. O banco de demonstração nunc
   `LIKE` do SQLite só ignora a caixa de letras ASCII.
 - **"Hoje" injetável** no validador (PHP e JS), para que as regras de data sejam testáveis.
 - **`textContent` em vez de `innerHTML`** ao montar a tabela: evita XSS.
+- **Permissão decidida na API, não na tela**: o salário e os documentos nem saem do servidor para
+  quem não pode vê-los (`visao` no JSON). Esconder uma coluna no navegador não protegeria nada.
+- **Sessão em cookie `HttpOnly`** em vez de token no `localStorage`: um script injetado na página não
+  consegue ler a sessão. O front e a API ficam na mesma origem (proxy `/api`), então o cookie
+  `SameSite=Strict` basta e não é preciso CORS com credenciais.
 - **Busca com espera de 300 ms** e descarte de respostas antigas: digitar rápido não gera uma
   requisição por tecla nem desenha uma lista desatualizada.
 
@@ -340,8 +398,8 @@ funcionários, e desligado não pode ser apagado. O banco de demonstração nunc
 
 ## 8. Limitações atuais
 
-- Ainda **não há login**: qualquer pessoa com acesso à página vê os salários. A Fase 5 cria os
-  perfis RH, Gestor e Funcionário, e a API deixa de enviar o salário a quem não pode vê-lo.
+- Não há "esqueci minha senha" por e-mail: o RH define uma nova senha na tela de Usuários.
+- A senha inicial do RH (`Admin1234`) é conhecida: troque-a no primeiro acesso.
 - O banco começa vazio: antes do primeiro funcionário, cadastre um departamento e um cargo nas abas
   correspondentes. Os dados fictícios de demonstração entram na Fase 7.
 - Use apenas dados fictícios (LGPD).
@@ -356,7 +414,7 @@ funcionários, e desligado não pode ser apagado. O banco de demonstração nunc
 | 2    | Pessoa vira Funcionário, migrações, busca, paginação e desligamento      | concluída  |
 | 3    | Departamentos e cargos (faixa salarial)                                  | concluída  |
 | 4    | Férias e afastamentos                                                    | concluída  |
-| 5    | Login e perfis de acesso (proteção do salário)                           | a fazer    |
+| 5    | Login e perfis de acesso (proteção do salário)                           | concluída  |
 | 6    | Novo visual: menu lateral, painel e telas responsivas                    | a fazer    |
 | 7    | Docker final, funcionários fictícios carregados automaticamente, README  | a fazer    |
 | 8    | Verificação final                                                        | a fazer    |

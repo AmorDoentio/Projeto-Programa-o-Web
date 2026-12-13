@@ -8,21 +8,67 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect width=%2216%22 height=%2216%22 rx=%223%22 fill=%22%231a5fb4%22/%3E%3C/svg%3E">
   <link rel="stylesheet" href="./css/style.css">
 </head>
-<body>
+<body data-perfil="">
+  <main id="tela-login" class="login" hidden>
+    <section class="cartao login-cartao" aria-labelledby="titulo-login">
+      <h1 id="titulo-login">Gestão de Funcionários</h1>
+      <p class="login-subtitulo">Entre com o e-mail e a senha do seu acesso.</p>
+      <div id="mensagem-login" class="mensagem" role="status" aria-live="polite" hidden></div>
+      <form id="form-login" class="formulario" novalidate>
+        <div class="campo">
+          <label for="login-email">E-mail</label>
+          <input type="email" id="login-email" name="email" maxlength="254" autocomplete="username"
+            placeholder="nome@empresa.com.br" aria-describedby="erro-login-email" required>
+          <p class="erro-campo" id="erro-login-email" data-erro="email" role="alert" hidden></p>
+        </div>
+        <div class="campo">
+          <label for="login-senha">Senha</label>
+          <input type="password" id="login-senha" name="senha" maxlength="200" autocomplete="current-password"
+            aria-describedby="erro-login-senha" required>
+          <p class="erro-campo" id="erro-login-senha" data-erro="senha" role="alert" hidden></p>
+        </div>
+        <div class="acoes-formulario">
+          <button type="submit" class="botao-primario" data-botao="entrar">Entrar</button>
+        </div>
+      </form>
+      <p class="dica-formulario">Esqueceu a senha? Peça ao RH para definir uma nova no cadastro de usuários.</p>
+    </section>
+  </main>
+
+  <div id="aplicacao" hidden>
   <header class="topo">
-    <h1>Gestão de Funcionários</h1>
-    <p>Funcionários, departamentos, cargos, férias e afastamentos da empresa.</p>
+    <div class="topo-linha">
+      <div>
+        <h1>Gestão de Funcionários</h1>
+        <p>Funcionários, departamentos, cargos, férias e afastamentos da empresa.</p>
+      </div>
+      <div class="sessao" aria-label="Sessão">
+        <span class="sessao-usuario">
+          <span id="usuario-nome" class="sessao-nome"></span>
+          <span id="usuario-perfil" class="selo-perfil"></span>
+        </span>
+        <button type="button" id="botao-trocar-senha" class="botao-topo">Trocar senha</button>
+        <button type="button" id="botao-sair" class="botao-topo">Sair</button>
+      </div>
+    </div>
     <nav class="abas" aria-label="Seções do sistema">
       <a class="aba" href="#funcionarios" data-aba="funcionarios">Funcionários</a>
       <a class="aba" href="#departamentos" data-aba="departamentos">Departamentos</a>
       <a class="aba" href="#cargos" data-aba="cargos">Cargos</a>
       <a class="aba" href="#ausencias" data-aba="ausencias">Férias e afastamentos</a>
+      <a class="aba" href="#usuarios" data-aba="usuarios">Usuários</a>
     </nav>
   </header>
 
   <main class="conteudo">
     <div class="tela" id="tela-funcionarios" data-tela="funcionarios">
-      <section class="cartao" aria-labelledby="titulo-formulario">
+      <section id="meus-dados" class="cartao so-nao-rh" aria-labelledby="titulo-meus-dados" hidden>
+        <h2 id="titulo-meus-dados">Meus dados</h2>
+        <p class="dica-formulario">Seu cadastro completo. Para corrigir algum dado, fale com o RH.</p>
+        <dl id="lista-meus-dados" class="ficha"></dl>
+      </section>
+
+      <section class="cartao so-rh" aria-labelledby="titulo-formulario">
         <h2 id="titulo-formulario">Novo funcionário</h2>
 
         <form id="form-funcionario" class="formulario" novalidate>
@@ -137,11 +183,11 @@
 
         <form id="form-filtros" class="filtros" role="search">
           <div class="campo campo--largo">
-            <label for="filtro-busca">Buscar por nome ou CPF</label>
+            <label for="filtro-busca" id="rotulo-busca">Buscar por nome ou CPF</label>
             <input type="search" id="filtro-busca" name="busca" maxlength="100" autocomplete="off"
               placeholder="Ex.: Maria ou 529.982">
           </div>
-          <div class="campo">
+          <div class="campo col-equipe">
             <label for="filtro-situacao">Situação</label>
             <select id="filtro-situacao" name="situacao">
               <option value="">Todas</option>
@@ -171,13 +217,13 @@
             <thead>
               <tr>
                 <th scope="col">Nome</th>
-                <th scope="col">CPF</th>
+                <th scope="col" class="col-rh">CPF</th>
                 <th scope="col">Contato</th>
                 <th scope="col">Departamento e cargo</th>
-                <th scope="col">Admissão</th>
-                <th scope="col">Salário</th>
-                <th scope="col">Situação</th>
-                <th scope="col">Ações</th>
+                <th scope="col" class="col-equipe">Admissão</th>
+                <th scope="col" class="col-rh">Salário</th>
+                <th scope="col" class="col-equipe">Situação</th>
+                <th scope="col" class="col-rh">Ações</th>
               </tr>
             </thead>
             <tbody id="corpo-tabela"></tbody>
@@ -297,7 +343,7 @@
     </div>
 
     <div class="tela" id="tela-ausencias" data-tela="ausencias" hidden>
-      <section class="cartao" aria-labelledby="titulo-form-ausencia">
+      <section class="cartao so-gestao" aria-labelledby="titulo-form-ausencia">
         <h2 id="titulo-form-ausencia">Nova ausência</h2>
         <form id="form-ausencia" class="formulario" novalidate>
           <input type="hidden" name="id">
@@ -347,7 +393,7 @@
       <section class="cartao" aria-labelledby="titulo-lista-ausencias">
         <h2 id="titulo-lista-ausencias">Férias e afastamentos</h2>
         <form id="filtros-ausencias" class="filtros filtros--tres" role="search">
-          <div class="campo">
+          <div class="campo so-gestao">
             <label for="filtro-ausencia-funcionario">Funcionário</label>
             <select id="filtro-ausencia-funcionario" name="funcionario_id">
               <option value="">Todos</option>
@@ -380,7 +426,7 @@
                 <th scope="col">Período</th>
                 <th scope="col">Dias</th>
                 <th scope="col">Situação</th>
-                <th scope="col">Ações</th>
+                <th scope="col" class="col-gestao">Ações</th>
               </tr>
             </thead>
             <tbody id="corpo-ausencias"></tbody>
@@ -397,7 +443,106 @@
         </nav>
       </section>
     </div>
+
+    <div class="tela" id="tela-usuarios" data-tela="usuarios" hidden>
+      <section class="cartao" aria-labelledby="titulo-form-usuario">
+        <h2 id="titulo-form-usuario">Novo usuário</h2>
+        <form id="form-usuario" class="formulario" novalidate>
+          <input type="hidden" name="id">
+          <div class="grade">
+            <div class="campo campo--largo">
+              <label for="usuario-email">E-mail de acesso</label>
+              <input type="email" id="usuario-email" name="email" maxlength="254" autocomplete="off"
+                placeholder="nome@empresa.com.br" aria-describedby="erro-usuario-email" required>
+              <p class="erro-campo" id="erro-usuario-email" data-erro="email" role="alert" hidden></p>
+            </div>
+            <div class="campo">
+              <label for="usuario-perfil-campo">Perfil</label>
+              <select id="usuario-perfil-campo" name="perfil" aria-describedby="erro-usuario-perfil" required>
+                <option value="">Selecione...</option>
+                <option value="rh">RH</option>
+                <option value="gestor">Gestor</option>
+                <option value="funcionario">Funcionário</option>
+              </select>
+              <p class="erro-campo" id="erro-usuario-perfil" data-erro="perfil" role="alert" hidden></p>
+            </div>
+            <div class="campo campo--largo">
+              <label for="usuario-funcionario">Funcionário ligado</label>
+              <select id="usuario-funcionario" name="funcionario_id" aria-describedby="dica-usuario-funcionario erro-usuario-funcionario">
+                <option value="">Carregando...</option>
+              </select>
+              <p class="dica-campo" id="dica-usuario-funcionario">Obrigatório para gestor e funcionário. O gestor cuida do departamento desse funcionário.</p>
+              <p class="erro-campo" id="erro-usuario-funcionario" data-erro="funcionario_id" role="alert" hidden></p>
+            </div>
+            <div class="campo">
+              <label for="usuario-senha">Senha</label>
+              <input type="password" id="usuario-senha" name="senha" maxlength="200" autocomplete="new-password"
+                aria-describedby="dica-usuario-senha erro-usuario-senha">
+              <p class="dica-campo" id="dica-usuario-senha">Pelo menos 8 caracteres, com letras e números.</p>
+              <p class="erro-campo" id="erro-usuario-senha" data-erro="senha" role="alert" hidden></p>
+            </div>
+            <div class="campo campo-caixa">
+              <label><input type="checkbox" id="usuario-ativo" name="ativo" checked> Acesso ativo</label>
+            </div>
+          </div>
+          <div class="acoes-formulario">
+            <button type="submit" class="botao-primario" data-botao="salvar">Cadastrar</button>
+            <button type="button" class="botao-secundario" data-botao="cancelar" hidden>Cancelar edição</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="cartao" aria-labelledby="titulo-lista-usuarios">
+        <h2 id="titulo-lista-usuarios">Usuários</h2>
+        <div id="mensagem-usuarios" class="mensagem" role="status" aria-live="polite" hidden></div>
+        <div class="tabela-rolagem">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">E-mail</th>
+                <th scope="col">Perfil</th>
+                <th scope="col">Funcionário</th>
+                <th scope="col">Acesso</th>
+                <th scope="col">Ações</th>
+              </tr>
+            </thead>
+            <tbody id="corpo-usuarios"></tbody>
+          </table>
+        </div>
+        <p id="vazio-usuarios" class="estado-vazio" hidden>Nenhum usuário cadastrado ainda.</p>
+      </section>
+    </div>
   </main>
+
+  <dialog id="dialogo-senha" class="dialogo" aria-labelledby="titulo-senha">
+    <form id="form-senha" novalidate>
+      <h2 id="titulo-senha">Trocar minha senha</h2>
+      <p class="dialogo-texto">As outras sessões abertas com este acesso serão encerradas.</p>
+      <div class="campo">
+        <label for="senha-atual">Senha atual</label>
+        <input type="password" id="senha-atual" name="senha_atual" autocomplete="current-password" maxlength="200"
+          aria-describedby="erro-senha-atual" required>
+        <p class="erro-campo" id="erro-senha-atual" data-erro="senha_atual" role="alert" hidden></p>
+      </div>
+      <div class="campo">
+        <label for="senha-nova">Nova senha</label>
+        <input type="password" id="senha-nova" name="nova_senha" autocomplete="new-password" maxlength="200"
+          aria-describedby="dica-senha-nova erro-senha-nova" required>
+        <p class="dica-campo" id="dica-senha-nova">Pelo menos 8 caracteres, com letras e números.</p>
+        <p class="erro-campo" id="erro-senha-nova" data-erro="nova_senha" role="alert" hidden></p>
+      </div>
+      <div class="campo">
+        <label for="senha-confirmacao">Confirme a nova senha</label>
+        <input type="password" id="senha-confirmacao" name="confirmacao" autocomplete="new-password" maxlength="200"
+          aria-describedby="erro-senha-confirmacao" required>
+        <p class="erro-campo" id="erro-senha-confirmacao" data-erro="confirmacao" role="alert" hidden></p>
+      </div>
+      <div class="acoes-formulario">
+        <button type="submit" class="botao-primario" data-botao="salvar">Trocar senha</button>
+        <button type="button" class="botao-secundario" data-botao="cancelar">Cancelar</button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog id="dialogo-desligamento" class="dialogo" aria-labelledby="titulo-desligamento">
     <form id="form-desligamento" method="dialog" novalidate>
@@ -420,6 +565,7 @@
   <footer class="rodape">
     Projeto acadêmico de Programação Web: use apenas dados fictícios.
   </footer>
+  </div>
 
   <script type="module" src="./js/app.js"></script>
 </body>

@@ -1,3 +1,4 @@
+import { testeAcesso } from './grupos/acesso.js';
 import { testeApi } from './grupos/api.js';
 import { testeAusencias } from './grupos/ausencias.js';
 import { testeCadastros } from './grupos/cadastros.js';
@@ -27,6 +28,7 @@ const testes = [
   ['tabela', testeTabela],
   ['departamentos e cargos', testeCadastros],
   ['férias e afastamentos', testeAusencias],
+  ['login e perfis', testeAcesso],
 ];
 
 const inicio = performance.now();
