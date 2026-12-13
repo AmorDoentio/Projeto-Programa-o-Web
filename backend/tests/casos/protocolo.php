@@ -30,6 +30,7 @@ function testeMetodoNaoPermitido(): int
 function testeJsonInvalido(): int
 {
     $resposta = requisitar(URL . '/funcionarios', 'POST', '{"nome":', [
+        'Cookie' => 'sessao=' . sessaoDoRh(),
         'Content-Type' => 'application/json',
     ]);
 
@@ -42,6 +43,7 @@ function testeJsonInvalido(): int
 function testeTipoDeConteudo(): int
 {
     $resposta = requisitar(URL . '/funcionarios', 'POST', '{"nome":"x"}', [
+        'Cookie' => 'sessao=' . sessaoDoRh(),
         'Content-Type' => 'text/plain',
     ]);
 
@@ -57,7 +59,7 @@ function testeTipoDeConteudo(): int
         'e a mensagem ensina o cabeçalho certo',
     );
 
-    $semCorpo = requisitar(URL . '/funcionarios', 'POST', null);
+    $semCorpo = requisitar(URL . '/funcionarios', 'POST', null, ['Cookie' => 'sessao=' . sessaoDoRh()]);
 
     afirmarIgual(
         415,
@@ -72,6 +74,7 @@ function testeTipoDeConteudoSemCaixa(): int
 {
     // O nome do tipo é case-insensitive (RFC 9110); "Application/JSON" vale.
     $resposta = requisitar(URL . '/funcionarios', 'POST', '{"nome":', [
+        'Cookie' => 'sessao=' . sessaoDoRh(),
         'Content-Type' => 'Application/JSON; charset=UTF-8',
     ]);
 
@@ -185,11 +188,11 @@ function testeHead(): int
 /** Defeito 5: corpo que é lista ou valor solto não passa por "objeto vazio". */
 function testeCorpoNaoObjeto(): int
 {
-    $lista = requisitar(URL . '/funcionarios', 'POST', '[1,2]', ['Content-Type' => 'application/json']);
+    $lista = requisitar(URL . '/funcionarios', 'POST', '[1,2]', ['Content-Type' => 'application/json', 'Cookie' => 'sessao=' . sessaoDoRh()]);
     afirmarIgual(400, $lista['status'], 'lista JSON no corpo responde 400');
     afirmarContem('objeto JSON', corpo($lista)['error']['message'] ?? '', 'explicando que o corpo deve ser objeto');
 
-    $numero = requisitar(URL . '/funcionarios', 'POST', '42', ['Content-Type' => 'application/json']);
+    $numero = requisitar(URL . '/funcionarios', 'POST', '42', ['Content-Type' => 'application/json', 'Cookie' => 'sessao=' . sessaoDoRh()]);
     afirmarIgual(400, $numero['status'], 'número solto no corpo responde 400');
 
     return 3;

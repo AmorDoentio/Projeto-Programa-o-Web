@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace App;
 
 use App\Config\Config;
+use App\Controller\AuthController;
 use App\Controller\AusenciaController;
 use App\Controller\CargoController;
 use App\Controller\DepartamentoController;
 use App\Controller\FuncionarioController;
+use App\Controller\UsuarioController;
 use App\Database\Connection;
+use App\Domain\Acesso;
 use App\Domain\FuncionarioValidator;
 use App\Exception\HttpException;
 use App\Http\Cors;
@@ -21,10 +24,14 @@ use App\Repository\PdoAusenciaRepository;
 use App\Repository\PdoCargoRepository;
 use App\Repository\PdoDepartamentoRepository;
 use App\Repository\PdoFuncionarioRepository;
+use App\Repository\PdoSessaoRepository;
+use App\Repository\PdoUsuarioRepository;
+use App\Service\AuthService;
 use App\Service\AusenciaService;
 use App\Service\CargoService;
 use App\Service\DepartamentoService;
 use App\Service\FuncionarioService;
+use App\Service\UsuarioService;
 use PDO;
 use Throwable;
 
@@ -35,6 +42,8 @@ use Throwable;
  */
 final class Bootstrap
 {
+    private ?PDO $pdo = null;
+
     public function __construct(private readonly ErrorHandler $errorHandler = new ErrorHandler())
     {
     }
@@ -47,7 +56,7 @@ final class Bootstrap
         try {
             $response = $request->method() === 'OPTIONS'
                 ? $this->opcoes($request)
-                : $this->router()->dispatch($request);
+                : $this->router($request)->dispatch($request);
         } catch (Throwable $exception) {
             $response = $this->errorHandler->toResponse($exception);
         }
@@ -82,7 +91,7 @@ final class Bootstrap
      */
     private function opcoes(Request $request): Response
     {
-        $metodos = $this->router()->methodsFor($request->path());
+        $metodos = $this->router($request)->methodsFor($request->path());
 
         if ($metodos === []) {
             throw new HttpException(404, 'route_not_found', 'Rota não encontrada.');
@@ -91,23 +100,47 @@ final class Bootstrap
         return Response::noContent()->withHeaders(['Allow' => implode(', ', $metodos)]);
     }
 
-    private function router(): Router
+    private function router(Request $request): Router
     {
         $router = new Router();
 
         // As fábricas adiam a criação do controller (e da conexão PDO) até
-        // que uma rota dele seja realmente despachada.
+        // que uma rota dele seja realmente despachada. $acesso confere a
+        // sessão nesse momento: rota inexistente dá 404, não 401.
+        $acesso = fn (): Acesso => new Acesso(AuthController::exigirUsuario($this->authService(), $request));
+
         Routes::register(
             $router,
-            fn (): FuncionarioController => new FuncionarioController($this->funcionarioService()),
+            fn (): FuncionarioController => new FuncionarioController($this->funcionarioService(), $acesso()),
             fn (): DepartamentoController => new DepartamentoController(
                 new DepartamentoService(new PdoDepartamentoRepository($this->pdo())),
+                $acesso(),
             ),
-            fn (): CargoController => new CargoController(new CargoService(new PdoCargoRepository($this->pdo()))),
-            fn (): AusenciaController => $this->ausenciaController(),
+            fn (): CargoController => new CargoController(new CargoService(new PdoCargoRepository($this->pdo())), $acesso()),
+            fn (): AusenciaController => new AusenciaController(
+                new AusenciaService(new PdoAusenciaRepository($this->pdo()), new PdoFuncionarioRepository($this->pdo())),
+                $acesso(),
+            ),
+            fn (): UsuarioController => new UsuarioController(
+                new UsuarioService(
+                    new PdoUsuarioRepository($this->pdo()),
+                    new PdoFuncionarioRepository($this->pdo()),
+                    new PdoSessaoRepository($this->pdo()),
+                ),
+                $acesso(),
+            ),
+            fn (): AuthController => new AuthController(
+                $this->authService(),
+                fn () => AuthController::exigirUsuario($this->authService(), $request),
+            ),
         );
 
         return $router;
+    }
+
+    private function authService(): AuthService
+    {
+        return new AuthService(new PdoUsuarioRepository($this->pdo()), new PdoSessaoRepository($this->pdo()));
     }
 
     private function funcionarioService(): FuncionarioService
@@ -123,17 +156,10 @@ final class Bootstrap
         );
     }
 
-    private function ausenciaController(): AusenciaController
-    {
-        $pdo = $this->pdo();
 
-        return new AusenciaController(
-            new AusenciaService(new PdoAusenciaRepository($pdo), new PdoFuncionarioRepository($pdo)),
-        );
-    }
-
+    /** Uma conexão por requisição, aberta só quando alguém precisa dela. */
     private function pdo(): PDO
     {
-        return Connection::create(Config::dbPath());
+        return $this->pdo ??= Connection::create(Config::dbPath());
     }
 }

@@ -37,6 +37,9 @@ final class Cors
             'Access-Control-Allow-Origin' => $origin,
             'Access-Control-Allow-Methods' => 'GET, POST, PUT, DELETE, OPTIONS',
             'Access-Control-Allow-Headers' => 'Content-Type',
+            // O login usa cookie: chamadas diretas de uma origem permitida
+            // (sem o proxy) precisam enviar credenciais.
+            'Access-Control-Allow-Credentials' => 'true',
             'Access-Control-Max-Age' => '600',
         ];
     }

@@ -32,6 +32,10 @@ final class FuncionarioRepositoryEmMemoria implements FuncionarioRepository
         $encontrados = array_values(array_filter(
             $this->funcionarios,
             static function (Funcionario $funcionario) use ($filtro): bool {
+                if ($filtro->semResultado() || ($filtro->restrito && $funcionario->desligado())) {
+                    return false;
+                }
+
                 if ($filtro->buscaPorNome() !== ''
                     && !str_contains(Texto::chaveDeBusca($funcionario->nome()), $filtro->buscaPorNome())) {
                     return false;

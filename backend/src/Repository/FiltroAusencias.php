@@ -26,7 +26,20 @@ final class FiltroAusencias
         public readonly ?string $situacao = null,
         public readonly int $pagina = 1,
         public readonly int $porPagina = self::POR_PAGINA_PADRAO,
+        public readonly ?int $departamentoId = null,
     ) {
+    }
+
+    /** Restringe a um departamento (a equipe do gestor). */
+    public function doDepartamento(int $departamentoId): self
+    {
+        return new self($this->hoje, $this->funcionarioId, $this->tipo, $this->situacao, $this->pagina, $this->porPagina, $departamentoId);
+    }
+
+    /** Restringe a um funcionário (o próprio, para o perfil funcionário). */
+    public function doFuncionario(int $funcionarioId): self
+    {
+        return new self($this->hoje, $funcionarioId, $this->tipo, $this->situacao, $this->pagina, $this->porPagina, $this->departamentoId);
     }
 
     public function deslocamento(): int

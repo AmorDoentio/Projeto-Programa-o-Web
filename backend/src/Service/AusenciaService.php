@@ -41,10 +41,22 @@ final class AusenciaService
 
     /**
      * @param array<string, mixed> $parametros funcionario_id, tipo, situacao, pagina, por_pagina
+     * @param int|null $somenteDepartamento restringe à equipe (gestor)
+     * @param int|null $somenteFuncionario restringe a uma pessoa (o próprio funcionário)
      */
-    public function listar(array $parametros = []): Pagina
+    public function listar(array $parametros = [], ?int $somenteDepartamento = null, ?int $somenteFuncionario = null): Pagina
     {
-        return $this->repository->listar($this->filtro($parametros));
+        $filtro = $this->filtro($parametros);
+
+        if ($somenteDepartamento !== null) {
+            $filtro = $filtro->doDepartamento($somenteDepartamento);
+        }
+
+        if ($somenteFuncionario !== null) {
+            $filtro = $filtro->doFuncionario($somenteFuncionario);
+        }
+
+        return $this->repository->listar($filtro);
     }
 
     /**
@@ -117,7 +129,8 @@ final class AusenciaService
         return $atual;
     }
 
-    private function funcionario(int $id): Funcionario
+    /** O funcionário (404 se não existe); o controller confere a permissão por ele. */
+    public function funcionario(int $id): Funcionario
     {
         return $this->funcionarios->buscar($id)
             ?? throw new NotFoundException(FuncionarioService::MENSAGEM_NAO_ENCONTRADO);

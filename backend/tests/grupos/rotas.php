@@ -37,7 +37,7 @@ function testeRotas(): int
 
         throw new RuntimeException('a fábrica não deveria ser chamada');
     };
-    Routes::register($router, $fabrica, $fabrica, $fabrica, $fabrica);
+    Routes::register($router, $fabrica, $fabrica, $fabrica, $fabrica, $fabrica, $fabrica);
 
     $health = $router->dispatch(pedidoDeTeste('GET', '/health'));
     afirmarIgual(200, $health->status, '/health responde 200');
@@ -118,6 +118,17 @@ function testeRotas(): int
             $router->methodsFor('/ausencias/3'),
         ],
         'ausências: criar e listar pelo funcionário; ler, alterar e excluir pelo id',
+    );
+    $casos++;
+    afirmarIgual(
+        [['POST', 'OPTIONS'], ['GET', 'HEAD', 'OPTIONS'], ['PUT', 'OPTIONS'], ['GET', 'PUT', 'DELETE', 'HEAD', 'OPTIONS']],
+        [
+            $router->methodsFor('/auth/login'),
+            $router->methodsFor('/auth/me'),
+            $router->methodsFor('/auth/senha'),
+            $router->methodsFor('/usuarios/2'),
+        ],
+        'login, sessão, troca de senha e usuários',
     );
     $casos++;
     afirmarIgual([], $router->methodsFor('/nao-existe'), 'caminho inexistente não tem verbos');

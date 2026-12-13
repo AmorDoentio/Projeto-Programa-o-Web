@@ -89,10 +89,13 @@ final class FuncionarioService
 
     /**
      * @param array<string, mixed> $parametros busca, situacao, pagina e por_pagina (query string)
+     * @param bool $restrito sem desligados e sem busca por CPF (quem não é do RH)
      */
-    public function listar(array $parametros = []): Pagina
+    public function listar(array $parametros = [], bool $restrito = false): Pagina
     {
-        return $this->repository->listar($this->filtro($parametros));
+        $filtro = $this->filtro($parametros);
+
+        return $this->repository->listar($restrito ? $filtro->restrito() : $filtro);
     }
 
     public function buscar(int $id): Funcionario

@@ -27,7 +27,24 @@ final class FiltroFuncionarios
         public readonly int $porPagina = self::POR_PAGINA_PADRAO,
         public readonly ?int $departamentoId = null,
         public readonly ?int $cargoId = null,
+        public readonly bool $restrito = false,
     ) {
+    }
+
+    /**
+     * Versão para quem não é do RH: sem desligados (o histórico é do RH) e
+     * sem busca por CPF, para que o número não sirva de consulta.
+     */
+    public function restrito(): self
+    {
+        return new self($this->busca, $this->situacao, $this->pagina, $this->porPagina, $this->departamentoId, $this->cargoId, true);
+    }
+
+    /** Busca só com números feita por quem não pode buscar por CPF: não acha ninguém. */
+    public function semResultado(): bool
+    {
+        return trim($this->busca) !== '' && $this->buscaPorNome() === '' && $this->buscaPorCpf() === ''
+            || ($this->restrito && $this->situacao === Situacao::Desligado);
     }
 
     /** Chave para comparar com nome_busca; vazia quando a busca é por CPF. */
@@ -39,7 +56,11 @@ final class FiltroFuncionarios
     /** Dígitos para comparar com o CPF; vazio quando a busca tem letras. */
     public function buscaPorCpf(): string
     {
-        return $this->buscaPorNome() === '' ? (preg_replace('/\D+/', '', $this->busca) ?? '') : '';
+        if ($this->restrito || $this->buscaPorNome() !== '') {
+            return '';
+        }
+
+        return preg_replace('/\D+/', '', $this->busca) ?? '';
     }
 
     public function deslocamento(): int

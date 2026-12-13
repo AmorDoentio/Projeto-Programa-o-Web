@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App;
 
+use App\Controller\AuthController;
 use App\Controller\AusenciaController;
 use App\Controller\CargoController;
 use App\Controller\DepartamentoController;
 use App\Controller\FuncionarioController;
+use App\Controller\UsuarioController;
 use App\Http\Request;
 use App\Http\Response;
 use App\Http\Router;
@@ -28,6 +30,8 @@ final class Routes
      * @param callable(): DepartamentoController $departamentos
      * @param callable(): CargoController        $cargos
      * @param callable(): AusenciaController     $ausencias
+     * @param callable(): UsuarioController      $usuarios
+     * @param callable(): AuthController         $auth
      */
     public static function register(
         Router $router,
@@ -35,8 +39,17 @@ final class Routes
         callable $departamentos,
         callable $cargos,
         callable $ausencias,
+        callable $usuarios,
+        callable $auth,
     ): void {
         $router->get('/health', static fn (): Response => Response::json(['status' => 'ok']));
+
+        // Login e sessão. Só /auth/login funciona sem sessão; as demais rotas
+        // pedem o usuário ao abrir o controller e respondem 401 sem ele.
+        $router->post('/auth/login', static fn (Request $request): Response => $auth()->login($request));
+        $router->post('/auth/logout', static fn (Request $request): Response => $auth()->logout($request));
+        $router->get('/auth/me', static fn (): Response => $auth()->me());
+        $router->put('/auth/senha', static fn (Request $request): Response => $auth()->trocarSenha($request));
 
         $router->get('/funcionarios', static fn (Request $request): Response => $funcionarios()->index($request));
         $router->post('/funcionarios', static fn (Request $request): Response => $funcionarios()->store($request));
@@ -86,12 +99,13 @@ final class Routes
 
         self::cadastro($router, '/departamentos', $departamentos);
         self::cadastro($router, '/cargos', $cargos);
+        self::cadastro($router, '/usuarios', $usuarios);
     }
 
     /**
      * As cinco rotas de um cadastro simples (lista, cria, lê, altera, exclui).
      *
-     * @param callable(): (DepartamentoController|CargoController) $controller
+     * @param callable(): (DepartamentoController|CargoController|UsuarioController) $controller
      */
     private static function cadastro(Router $router, string $base, callable $controller): void
     {

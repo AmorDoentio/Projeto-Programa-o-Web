@@ -5,11 +5,18 @@
 # tudo no fim: o banco fica como estava.
 # Uso: ./scripts/smoke-test.sh
 # Variáveis opcionais: API_URL (padrão http://localhost:8081),
+#                      ADMIN_EMAIL e ADMIN_SENHA (primeiro acesso do RH),
 #                      FRONTEND_URL (padrão http://localhost:8080)
 
 set -euo pipefail
 
 API_URL="${API_URL:-http://localhost:8081}"
+ADMIN_EMAIL="${ADMIN_EMAIL:-admin@empresa.com.br}"
+ADMIN_SENHA="${ADMIN_SENHA:-Admin1234}"
+
+# O cookie da sessão fica num arquivo temporário, apagado na saída.
+jar=$(mktemp)
+trap 'rm -f "$jar"' EXIT
 FRONTEND_URL="${FRONTEND_URL:-http://localhost:8080}"
 
 falhas=0
@@ -47,7 +54,7 @@ gerar_cpf_valido() {
 }
 
 status_http() {
-  curl -s -o /dev/null -w '%{http_code}' "$@"
+  curl -s -b "$jar" -c "$jar" -o /dev/null -w '%{http_code}' "$@"
 }
 
 echo "== 1. Health check da API =="
@@ -59,25 +66,34 @@ status=$(status_http "$FRONTEND_URL/")
 verificar_status 'GET / (frontend)' '200' "$status"
 
 echo "== 3. CORS no preflight =="
-cabecalho=$(curl -s -o /dev/null -D - -X OPTIONS "$API_URL/funcionarios" \
+cabecalho=$(curl -s -b "$jar" -c "$jar" -o /dev/null -D - -X OPTIONS "$API_URL/funcionarios" \
   -H 'Origin: http://localhost:8080' \
   -H 'Access-Control-Request-Method: POST' | tr -d '\r' | grep -i '^access-control-allow-origin:' || true)
 verificar_status 'Header Access-Control-Allow-Origin' \
   'access-control-allow-origin: http://localhost:8080' \
   "$(echo "$cabecalho" | tr '[:upper:]' '[:lower:]')"
 
+# O primeiro "id" de "data" (o do próprio recurso), com ou sem "visao" antes.
 extrair_id() {
-  printf '%s' "$1" | sed -n 's/^{"data":{"id":\([0-9]*\).*/\1/p'
+  printf '%s' "$1" | sed -n 's/^{"data":{\("visao":"[a-z]*",\)\{0,1\}"id":\([0-9]*\).*/\2/p'
 }
+
+echo "== 3b. Login do RH =="
+status=$(status_http "$API_URL/funcionarios")
+verificar_status 'GET /funcionarios sem login' '401' "$status"
+
+status=$(status_http -X POST "$API_URL/auth/login" -H 'Content-Type: application/json' \
+  -d "{\"email\":\"$ADMIN_EMAIL\",\"senha\":\"$ADMIN_SENHA\"}")
+verificar_status 'POST /auth/login' '200' "$status"
 
 echo "== 4. Departamento e cargo de teste =="
 marca="Fumaca $RANDOM$RANDOM"
-resposta=$(curl -s -w '\n%{http_code}' -X POST "$API_URL/departamentos" \
+resposta=$(curl -s -b "$jar" -c "$jar" -w '\n%{http_code}' -X POST "$API_URL/departamentos" \
   -H 'Content-Type: application/json' -d "{\"nome\":\"Depto $marca\"}")
 verificar_status 'POST /departamentos' '201' "$(echo "$resposta" | tail -n 1)"
 departamento_id=$(extrair_id "$(echo "$resposta" | sed '$d')")
 
-resposta=$(curl -s -w '\n%{http_code}' -X POST "$API_URL/cargos" \
+resposta=$(curl -s -b "$jar" -c "$jar" -w '\n%{http_code}' -X POST "$API_URL/cargos" \
   -H 'Content-Type: application/json' \
   -d "{\"nome\":\"Cargo $marca\",\"salario_minimo\":\"3000\",\"salario_maximo\":\"6000\"}")
 verificar_status 'POST /cargos' '201' "$(echo "$resposta" | tail -n 1)"
@@ -97,7 +113,7 @@ cpf=$(gerar_cpf_valido)
 email="fumaca.$cpf@empresa.com.br"
 payload=$(printf '{"nome":"Maria da Silva","cpf":"%s","rg":"12.345.678-9","data_nascimento":"1990-05-10","email":"%s","telefone":"(31) 98765-4321","departamento_id":%s,"cargo_id":%s,"salario":"4500.50","data_admissao":"2020-01-15"}' "$cpf" "$email" "$departamento_id" "$cargo_id")
 
-resposta=$(curl -s -w '\n%{http_code}' -X POST "$API_URL/funcionarios" \
+resposta=$(curl -s -b "$jar" -c "$jar" -w '\n%{http_code}' -X POST "$API_URL/funcionarios" \
   -H 'Content-Type: application/json' -d "$payload")
 status=$(echo "$resposta" | tail -n 1)
 corpo=$(echo "$resposta" | sed '$d')
@@ -147,7 +163,7 @@ echo "== 8. Listagem, busca e filtro (GET) =="
 status=$(status_http "$API_URL/funcionarios")
 verificar_status 'GET /funcionarios' '200' "$status"
 
-total=$(curl -s "$API_URL/funcionarios?busca=$cpf" | sed -n 's/.*"total":\([0-9]*\).*/\1/p')
+total=$(curl -s -b "$jar" -c "$jar" "$API_URL/funcionarios?busca=$cpf" | sed -n 's/.*"total":\([0-9]*\).*/\1/p')
 verificar_status "GET /funcionarios?busca=$cpf (total)" '1' "$total"
 
 status=$(status_http "$API_URL/funcionarios?situacao=invalida")
@@ -158,7 +174,7 @@ verificar_status "GET /funcionarios/$id" '200' "$status"
 
 echo "== 9. Atualização (PUT) =="
 atualizado=$(printf '{"nome":"Maria da Silva Santos","cpf":"%s","rg":"12.345.678-9","data_nascimento":"1990-05-10","email":"%s","telefone":"(31) 98765-4321","departamento_id":%s,"cargo_id":%s,"salario":"4800","data_admissao":"2020-01-15","situacao":"afastado"}' "$cpf" "$email" "$departamento_id" "$cargo_id")
-resposta=$(curl -s -w '\n%{http_code}' -X PUT "$API_URL/funcionarios/$id" \
+resposta=$(curl -s -b "$jar" -c "$jar" -w '\n%{http_code}' -X PUT "$API_URL/funcionarios/$id" \
   -H 'Content-Type: application/json' -d "$atualizado")
 status=$(echo "$resposta" | tail -n 1)
 corpo=$(echo "$resposta" | sed '$d')
@@ -196,7 +212,7 @@ status=$(status_http -X DELETE "$API_URL/cargos/$cargo_id")
 verificar_status "DELETE /cargos/$cargo_id (sem vínculos)" '204' "$status"
 
 echo "== 11. Método não permitido (405 + Allow) =="
-cabecalhos=$(curl -s -o /dev/null -D - -X PATCH "$API_URL/funcionarios" \
+cabecalhos=$(curl -s -b "$jar" -c "$jar" -o /dev/null -D - -X PATCH "$API_URL/funcionarios" \
   -H 'Content-Type: application/json' -d '{}' | tr -d '\r')
 status=$(printf '%s\n' "$cabecalhos" | head -n 1 | awk '{print $2}')
 verificar_status 'PATCH /funcionarios' '405' "$status"

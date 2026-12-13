@@ -17,9 +17,51 @@ function api(string $metodo, string $caminho, ?array $dados = null, array $cabec
 {
     $corpo = $dados === null ? null : json_encode($dados, JSON_UNESCAPED_UNICODE);
 
+    // Sem Cookie explícito, o pedido vai como o RH (primeiro acesso criado
+    // pelo init-db). Cookie '' manda o pedido sem sessão.
+    if (!array_key_exists('Cookie', $cabecalhos)) {
+        $cabecalhos['Cookie'] = 'sessao=' . sessaoDoRh();
+    } elseif ($cabecalhos['Cookie'] === '') {
+        unset($cabecalhos['Cookie']);
+    }
+
     return requisitar(URL . $caminho, $metodo, $corpo, $cabecalhos + [
         'Content-Type' => 'application/json',
     ]);
+}
+
+/** Token do cookie "sessao" devolvido por um login, ou '' se não veio. */
+function tokenDoLogin(array $resposta): string
+{
+    return preg_match('/sessao=([0-9a-f]{64})/', $resposta['cabecalhos']['set-cookie'] ?? '', $m) === 1 ? $m[1] : '';
+}
+
+/** Entra e devolve o token. */
+function entrar(string $email, string $senha): string
+{
+    return tokenDoLogin(api('POST', '/auth/login', ['email' => $email, 'senha' => $senha], ['Cookie' => '']));
+}
+
+/** Sessão do RH, aberta uma vez por execução com ADMIN_EMAIL e ADMIN_SENHA. */
+function sessaoDoRh(): string
+{
+    static $token = null;
+
+    if ($token === null) {
+        $token = entrar(getenv('ADMIN_EMAIL') ?: 'admin@empresa.com.br', getenv('ADMIN_SENHA') ?: 'Admin1234');
+
+        if ($token === '') {
+            throw new FalhaDeTeste('não consegui entrar como RH: confira ADMIN_EMAIL e ADMIN_SENHA');
+        }
+    }
+
+    return $token;
+}
+
+/** Cabeçalho para um pedido com a sessão de outro usuário. */
+function como(string $token): array
+{
+    return ['Cookie' => 'sessao=' . $token];
 }
 
 /**

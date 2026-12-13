@@ -32,4 +32,21 @@ final class Config
 
         return array_values(array_filter(array_map('trim', explode(',', $value))));
     }
+
+    /**
+     * Primeiro acesso do RH, criado por bin/init-db.php quando ainda não há
+     * nenhum usuário. Troque a senha depois de entrar.
+     *
+     * @return array{0: string, 1: string} e-mail e senha
+     */
+    public static function administradorInicial(): array
+    {
+        $email = getenv('ADMIN_EMAIL');
+        $senha = getenv('ADMIN_SENHA');
+
+        return [
+            is_string($email) && $email !== '' ? $email : 'admin@empresa.com.br',
+            is_string($senha) && $senha !== '' ? $senha : 'Admin1234',
+        ];
+    }
 }

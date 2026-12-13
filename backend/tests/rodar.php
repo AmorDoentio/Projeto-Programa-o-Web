@@ -20,12 +20,15 @@ require __DIR__ . '/casos/crud.php';
 require __DIR__ . '/casos/protocolo.php';
 require __DIR__ . '/casos/cadastros.php';
 require __DIR__ . '/casos/ausencias.php';
+require __DIR__ . '/casos/acesso.php';
 
 define('URL', rtrim(getenv('APP_URL') ?: 'http://localhost:8081', '/'));
 define('ORIGEM', getenv('ORIGEM_PERMITIDA') ?: 'http://localhost:8080');
 
 $testes = [
     'health' => 'testeHealth',
+    'login' => 'testeLogin',
+    'perfis' => 'testePerfis',
     'lista' => 'testeLista',
     'criar' => 'testeCriar',
     'criar inválido' => 'testeCriarInvalido',

@@ -123,6 +123,14 @@ final class PdoFuncionarioRepository implements FuncionarioRepository
         $condicoes = [];
         $parametros = [];
 
+        if ($filtro->semResultado()) {
+            $condicoes[] = '0';
+        }
+
+        if ($filtro->restrito) {
+            $condicoes[] = "situacao <> 'desligado'";
+        }
+
         if ($filtro->buscaPorNome() !== '') {
             $condicoes[] = "nome_busca LIKE :nome ESCAPE '\\'";
             $parametros['nome'] = '%' . $this->escaparLike($filtro->buscaPorNome()) . '%';

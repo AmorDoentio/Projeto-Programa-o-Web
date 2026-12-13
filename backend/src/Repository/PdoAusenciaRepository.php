@@ -11,7 +11,8 @@ use PDO;
 final class PdoAusenciaRepository implements AusenciaRepository
 {
     private const SELECT = "SELECT a.id, a.funcionario_id, a.tipo, a.data_inicio, a.data_fim, a.observacao,
-                                   f.nome AS funcionario_nome, f.situacao = 'desligado' AS funcionario_desligado
+                                   f.nome AS funcionario_nome, f.situacao = 'desligado' AS funcionario_desligado,
+                                   f.departamento_id AS funcionario_departamento_id
                               FROM ausencias a
                               JOIN funcionarios f ON f.id = a.funcionario_id";
 
@@ -27,6 +28,11 @@ final class PdoAusenciaRepository implements AusenciaRepository
         if ($filtro->funcionarioId !== null) {
             $condicoes[] = 'a.funcionario_id = :funcionario';
             $parametros['funcionario'] = $filtro->funcionarioId;
+        }
+
+        if ($filtro->departamentoId !== null) {
+            $condicoes[] = 'f.departamento_id = :departamento';
+            $parametros['departamento'] = $filtro->departamentoId;
         }
 
         if ($filtro->tipo !== null) {
@@ -48,7 +54,9 @@ final class PdoAusenciaRepository implements AusenciaRepository
 
         $where = $condicoes === [] ? '' : ' WHERE ' . implode(' AND ', $condicoes);
 
-        $contagem = $this->pdo->prepare('SELECT COUNT(*) FROM ausencias a' . $where);
+        $contagem = $this->pdo->prepare(
+            'SELECT COUNT(*) FROM ausencias a JOIN funcionarios f ON f.id = a.funcionario_id' . $where,
+        );
         $contagem->execute($parametros);
 
         // "Atuais" em ordem cronológica (a próxima primeiro); o resto, mais recentes primeiro.
@@ -192,6 +200,7 @@ final class PdoAusenciaRepository implements AusenciaRepository
             (string) $linha['observacao'],
             (string) $linha['funcionario_nome'],
             (bool) $linha['funcionario_desligado'],
+            (int) $linha['funcionario_departamento_id'],
         );
     }
 }

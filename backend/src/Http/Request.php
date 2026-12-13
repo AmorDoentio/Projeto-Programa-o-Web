@@ -67,6 +67,27 @@ final class Request
         return $this->headers[strtolower($name)] ?? null;
     }
 
+    /** Valor de um cookie, lido do cabeçalho Cookie. */
+    public function cookie(string $nome): ?string
+    {
+        foreach (explode(';', $this->header('cookie') ?? '') as $par) {
+            [$chave, $valor] = array_pad(explode('=', trim($par), 2), 2, '');
+
+            if ($chave === $nome) {
+                return rawurldecode($valor);
+            }
+        }
+
+        return null;
+    }
+
+    /** HTTPS de verdade ou atrás de um proxy que avisa (X-Forwarded-Proto). */
+    public function seguro(): bool
+    {
+        return strtolower((string) $this->header('x-forwarded-proto')) === 'https'
+            || (($_SERVER['HTTPS'] ?? '') !== '' && ($_SERVER['HTTPS'] ?? '') !== 'off');
+    }
+
     /**
      * @return array<string, mixed>
      */

@@ -8,6 +8,10 @@ services:
     environment:
       DB_PATH: /var/lib/gestao-funcionarios/funcionarios.sqlite
       CORS_ALLOWED_ORIGINS: "http://localhost:8080,http://127.0.0.1:8080"
+      # Primeiro acesso do RH, criado só quando o banco ainda não tem usuários.
+      # Troque a senha na tela depois de entrar.
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@empresa.com.br}
+      ADMIN_SENHA: ${ADMIN_SENHA:-Admin1234}
     ports:
       - "8081:80"
     volumes:
@@ -51,6 +55,8 @@ services:
     environment:
       DB_PATH: /var/lib/gestao-funcionarios/testes.sqlite
       CORS_ALLOWED_ORIGINS: "http://localhost:8080,http://127.0.0.1:8080"
+      ADMIN_EMAIL: admin@empresa.com.br
+      ADMIN_SENHA: Admin1234
     tmpfs:
       - /var/lib/gestao-funcionarios
     healthcheck:
@@ -80,6 +86,8 @@ services:
     environment:
       APP_URL: http://backend-testes
       ORIGEM_PERMITIDA: http://localhost:8080
+      ADMIN_EMAIL: admin@empresa.com.br
+      ADMIN_SENHA: Admin1234
     volumes:
       - ./backend:/app:ro
     command: php /app/tests/rodar.php

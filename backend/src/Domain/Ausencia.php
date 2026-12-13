@@ -8,9 +8,9 @@ namespace App\Domain;
  * Férias ou afastamento de um funcionário: período fechado, com as duas
  * datas incluídas (de 01/07 a 10/07 são 10 dias).
  *
- * $funcionarioNome e $funcionarioDesligado são só para exibição: o
- * repositório os preenche ao ler, para a listagem não precisar de uma
- * consulta por linha.
+ * $funcionarioNome, $funcionarioDesligado e $funcionarioDepartamentoId vêm do
+ * cadastro do funcionário: o repositório os preenche ao ler, para a listagem
+ * não precisar de uma consulta por linha e as permissões saberem a equipe.
  */
 final class Ausencia
 {
@@ -23,6 +23,7 @@ final class Ausencia
         public readonly string $observacao = '',
         public readonly string $funcionarioNome = '',
         public readonly bool $funcionarioDesligado = false,
+        public readonly ?int $funcionarioDepartamentoId = null,
     ) {
     }
 
@@ -37,6 +38,7 @@ final class Ausencia
             $this->observacao,
             $this->funcionarioNome,
             $this->funcionarioDesligado,
+            $this->funcionarioDepartamentoId,
         );
     }
 

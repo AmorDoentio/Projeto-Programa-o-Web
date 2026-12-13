@@ -29,14 +29,21 @@ final class CadastroPresenter
     /**
      * @return array<string, int|float|string|null>
      */
-    public static function cargo(Cargo $cargo, int $ativos = 0): array
+    public static function cargo(Cargo $cargo, int $ativos = 0, bool $comFaixa = true): array
     {
-        return [
+        $dados = [
             'id' => $cargo->id,
             'nome' => $cargo->nome,
             'salario_minimo' => $cargo->salarioMinimoCentavos / 100,
             'salario_maximo' => $cargo->salarioMaximoCentavos / 100,
             'funcionarios_ativos' => $ativos,
         ];
+
+        // A faixa diz quase quanto cada um ganha: fora do RH ela não sai.
+        if (!$comFaixa) {
+            unset($dados['salario_minimo'], $dados['salario_maximo']);
+        }
+
+        return $dados;
     }
 }
