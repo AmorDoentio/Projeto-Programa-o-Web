@@ -3,23 +3,24 @@
  * Consulta o DOM sob demanda: importar este módulo não acessa a página.
  */
 
-let temporizadorMensagem = null;
+/** Um temporizador por área: cada tela tem a sua mensagem. */
+const temporizadores = new Map();
 
-function areaMensagem() {
-  return document.querySelector('#mensagem');
-}
+/**
+ * `seletor` escolhe a área: a da tela de funcionários por padrão, ou a de
+ * departamentos/cargos (#mensagem-departamentos, #mensagem-cargos).
+ */
+export function exibirMensagem(texto, tipo = 'info', seletor = '#mensagem') {
+  const area = document.querySelector(seletor);
 
-export function exibirMensagem(texto, tipo = 'info') {
-  const area = areaMensagem();
-
-  window.clearTimeout(temporizadorMensagem);
+  window.clearTimeout(temporizadores.get(seletor));
   area.textContent = texto;
   area.className = `mensagem mensagem--${tipo}`;
   area.hidden = false;
 
   if (tipo === 'sucesso') {
-    temporizadorMensagem = window.setTimeout(() => {
+    temporizadores.set(seletor, window.setTimeout(() => {
       area.hidden = true;
-    }, 5000);
+    }, 5000));
   }
 }

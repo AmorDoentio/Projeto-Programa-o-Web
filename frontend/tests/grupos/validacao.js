@@ -14,6 +14,8 @@ function dadosValidos(troca = {}) {
     data_nascimento: '1990-05-10',
     email: 'maria@empresa.com.br',
     telefone: '(31) 98765-4321',
+    departamento_id: '1',
+    cargo_id: '1',
     salario: '4500.50',
     data_admissao: '2020-01-15',
     situacao: 'ativo',
@@ -136,7 +138,7 @@ export function testeValidacao() {
   casos += 1;
 
   afirmarIgual(
-    ['nome', 'cpf', 'rg', 'data_nascimento', 'email', 'telefone', 'salario', 'data_admissao'],
+    ['nome', 'cpf', 'rg', 'data_nascimento', 'email', 'telefone', 'departamento_id', 'cargo_id', 'salario', 'data_admissao'],
     Object.keys(validarFuncionario({}, HOJE)),
     'formulário vazio devolve um erro por campo obrigatório, na ordem do backend',
   );

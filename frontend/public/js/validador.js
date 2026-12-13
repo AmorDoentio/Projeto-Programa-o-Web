@@ -1,10 +1,10 @@
 import { cpfValido, somenteDigitos } from './cpf.js';
-import { formatarData, hojeIso } from './formatos.js';
+import { formatarData, formatarReais, hojeIso } from './formatos.js';
 
 /**
  * Validação no navegador: as mesmas regras e as mesmas mensagens de
- * backend/src/Domain/FuncionarioValidator.php. Serve para dar retorno rápido;
- * a fonte da verdade continua sendo a API.
+ * backend/src/Domain/FuncionarioValidator.php e CadastroValidator.php.
+ * Serve para dar retorno rápido; a fonte da verdade continua sendo a API.
  */
 
 const NOME_MINIMO = 3;
@@ -15,6 +15,9 @@ const EMAIL_MAXIMO = 254;
 const IDADE_MINIMA = 14;
 const SALARIO_MAXIMO_CENTAVOS = 100_000_000;
 const NASCIMENTO_MINIMO = '1900-01-01';
+const CADASTRO_NOME_MINIMO = 2;
+const CADASTRO_NOME_MAXIMO = 80;
+const DESCRICAO_MAXIMO = 255;
 
 // Mesmo padrão do backend: palavras de letras separadas por um único espaço,
 // hífen ou apóstrofo; cada palavra pode terminar em ponto (abreviação).
@@ -22,6 +25,8 @@ const PADRAO_NOME = /^\p{L}[\p{L}\p{M}]*\.?(?:[ '-]\p{L}[\p{L}\p{M}]*\.?)*$/u;
 const PADRAO_RG = /^[A-Za-z0-9./\- ]+$/;
 const PADRAO_MASCARA_CPF = /[^0-9.\-\s]/;
 const PADRAO_MASCARA_TELEFONE = /[^0-9()\-\s]/;
+// Departamento e cargo: começa com letra ou número; aceita "P&D", "TI / Suporte".
+const PADRAO_NOME_CADASTRO = /^[\p{L}\p{N}][\p{L}\p{M}\p{N} &/.,()'-]*$/u;
 const PADRAO_EMAIL = /^[a-z0-9._%+-]+@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/;
 
 /**
@@ -201,39 +206,61 @@ function validarTelefone(valor) {
   return null;
 }
 
-/** Salário em texto com ponto decimal ("3500.50"), como o formulário envia. */
-function validarSalario(valor) {
+/**
+ * Valor em dinheiro em texto com ponto decimal ("3500.50"), como o formulário
+ * envia. Devolve { centavos, erro }, como Dinheiro::lerCentavos() do backend.
+ * `rotulo` já vem com o artigo: "O salário", "O salário mínimo".
+ */
+export function lerCentavos(valor, rotulo = 'O salário') {
   const texto = String(valor ?? '').trim();
+  const falha = (erro) => ({ centavos: 0, erro: `${rotulo} ${erro}` });
 
   if (texto === '') {
-    return 'O salário é obrigatório.';
+    return falha('é obrigatório.');
   }
 
   if (/^-\d/.test(texto)) {
-    return 'O salário deve ser maior que zero.';
+    return falha('deve ser maior que zero.');
   }
 
   if (/^\d+\.\d{3,}$/.test(texto)) {
-    return 'O salário deve ter no máximo duas casas decimais.';
+    return falha('deve ter no máximo duas casas decimais.');
   }
 
   const partes = /^(\d{1,12})(?:\.(\d{1,2}))?$/.exec(texto);
 
   if (!partes) {
-    return 'O salário deve ser um número, como 3500.00.';
+    return falha('deve ser um número, como 3500.00.');
   }
 
   const centavos = Number(partes[1]) * 100 + Number((partes[2] ?? '0').padEnd(2, '0'));
 
   if (centavos <= 0) {
-    return 'O salário deve ser maior que zero.';
+    return falha('deve ser maior que zero.');
   }
 
   if (centavos > SALARIO_MAXIMO_CENTAVOS) {
-    return 'O salário deve ser de no máximo R$ 1.000.000,00.';
+    return falha('deve ser de no máximo R$ 1.000.000,00.');
   }
 
-  return null;
+  return { centavos, erro: null };
+}
+
+/** Departamento ou cargo escolhido no select: id inteiro positivo. */
+function validarVinculo(valor, obrigatorio, invalido) {
+  const texto = String(valor ?? '').trim();
+
+  if (texto === '') {
+    return obrigatorio;
+  }
+
+  return /^\d{1,9}$/.test(texto) && Number(texto) > 0 ? null : invalido;
+}
+
+/** Mesma frase de Cargo::mensagemDeFaixa() no backend. */
+export function mensagemDeFaixa(cargo) {
+  return `Para o cargo ${cargo.nome}, o salário deve estar entre `
+    + `${formatarReais(Math.round(cargo.salario_minimo * 100))} e ${formatarReais(Math.round(cargo.salario_maximo * 100))}.`;
 }
 
 function validarSituacao(valor) {
@@ -252,11 +279,14 @@ function validarSituacao(valor) {
  * Valida o formulário no navegador.
  * Devolve um objeto { campo: mensagem } — o mesmo formato usado pela API.
  * `hoje` (AAAA-MM-DD) entra por parâmetro para os testes não dependerem do relógio.
+ * `cargos` (os da API, com salario_minimo/salario_maximo em reais) permite
+ * conferir a faixa salarial antes de enviar; sem eles, só a API confere.
  */
-export function validarFuncionario(dados, hoje = hojeIso()) {
+export function validarFuncionario(dados, hoje = hojeIso(), cargos = []) {
   const nascimento = String(dados.data_nascimento ?? '').trim();
   const admissao = String(dados.data_admissao ?? '').trim();
   const situacao = String(dados.situacao ?? '').trim() || 'ativo';
+  const salario = lerCentavos(dados.salario, 'O salário');
 
   const validacoes = {
     nome: validarNome(normalizar(dados.nome)),
@@ -265,7 +295,9 @@ export function validarFuncionario(dados, hoje = hojeIso()) {
     data_nascimento: validarNascimento(nascimento, hoje),
     email: validarEmail(String(dados.email ?? '').trim().toLowerCase()),
     telefone: validarTelefone(dados.telefone),
-    salario: validarSalario(dados.salario),
+    departamento_id: validarVinculo(dados.departamento_id, 'Selecione o departamento.', 'O departamento informado é inválido.'),
+    cargo_id: validarVinculo(dados.cargo_id, 'Selecione o cargo.', 'O cargo informado é inválido.'),
+    salario: salario.erro,
     data_admissao: validarData(admissao, 'A data de admissão', hoje),
     situacao: validarSituacao(situacao),
   };
@@ -273,6 +305,17 @@ export function validarFuncionario(dados, hoje = hojeIso()) {
   if (validacoes.data_nascimento === null && validacoes.data_admissao === null
     && anosEntre(nascimento, admissao) < IDADE_MINIMA) {
     validacoes.data_nascimento = `O funcionário deve ter pelo menos ${IDADE_MINIMA} anos na data de admissão.`;
+  }
+
+  const cargo = cargos.find((item) => String(item.id) === String(dados.cargo_id ?? '').trim());
+
+  if (cargo && validacoes.salario === null) {
+    const minimo = Math.round(cargo.salario_minimo * 100);
+    const maximo = Math.round(cargo.salario_maximo * 100);
+
+    if (salario.centavos < minimo || salario.centavos > maximo) {
+      validacoes.salario = mensagemDeFaixa(cargo);
+    }
   }
 
   return Object.fromEntries(Object.entries(validacoes).filter(([, mensagem]) => mensagem !== null));
@@ -294,4 +337,55 @@ export function validarDesligamento(data, dataAdmissao, hoje = hojeIso()) {
   }
 
   return {};
+}
+
+function texto(valor) {
+  return typeof valor === 'string' ? normalizar(valor) : '';
+}
+
+function validarNomeDeCadastro(nome, rotulo) {
+  if (nome === '') {
+    return `${rotulo} é obrigatório.`;
+  }
+
+  if (tamanho(nome) < CADASTRO_NOME_MINIMO || tamanho(nome) > CADASTRO_NOME_MAXIMO) {
+    return `${rotulo} deve ter entre ${CADASTRO_NOME_MINIMO} e ${CADASTRO_NOME_MAXIMO} caracteres.`;
+  }
+
+  if (!PADRAO_NOME_CADASTRO.test(nome)) {
+    return `${rotulo} contém caracteres inválidos.`;
+  }
+
+  return null;
+}
+
+function semNulos(validacoes) {
+  return Object.fromEntries(Object.entries(validacoes).filter(([, mensagem]) => mensagem !== null));
+}
+
+/** Departamento: nome de 2 a 80 caracteres e descrição opcional de até 255. */
+export function validarDepartamento(dados) {
+  return semNulos({
+    nome: validarNomeDeCadastro(texto(dados.nome), 'O nome do departamento'),
+    descricao: tamanho(texto(dados.descricao)) > DESCRICAO_MAXIMO
+      ? `A descrição deve ter no máximo ${DESCRICAO_MAXIMO} caracteres.`
+      : null,
+  });
+}
+
+/** Cargo: nome e faixa salarial, com o máximo não menor que o mínimo. */
+export function validarCargo(dados) {
+  const minimo = lerCentavos(dados.salario_minimo, 'O salário mínimo');
+  const maximo = lerCentavos(dados.salario_maximo, 'O salário máximo');
+  let erroMaximo = maximo.erro;
+
+  if (minimo.erro === null && maximo.erro === null && maximo.centavos < minimo.centavos) {
+    erroMaximo = 'O salário máximo não pode ser menor que o mínimo.';
+  }
+
+  return semNulos({
+    nome: validarNomeDeCadastro(texto(dados.nome), 'O nome do cargo'),
+    salario_minimo: minimo.erro,
+    salario_maximo: erroMaximo,
+  });
 }

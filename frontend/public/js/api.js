@@ -22,7 +22,9 @@ async function lerJson(response) {
 }
 
 /** Monta a query string só com os filtros preenchidos. */
-export function queryDaListagem({ busca = '', situacao = '', pagina = 1, porPagina } = {}) {
+export function queryDaListagem({
+  busca = '', situacao = '', departamentoId = '', cargoId = '', pagina = 1, porPagina,
+} = {}) {
   const parametros = new URLSearchParams();
 
   if (String(busca).trim() !== '') {
@@ -31,6 +33,14 @@ export function queryDaListagem({ busca = '', situacao = '', pagina = 1, porPagi
 
   if (situacao !== '') {
     parametros.set('situacao', situacao);
+  }
+
+  if (String(departamentoId) !== '') {
+    parametros.set('departamento_id', String(departamentoId));
+  }
+
+  if (String(cargoId) !== '') {
+    parametros.set('cargo_id', String(cargoId));
   }
 
   if (pagina > 1) {
@@ -47,16 +57,16 @@ export function queryDaListagem({ busca = '', situacao = '', pagina = 1, porPagi
 }
 
 /**
- * Cria o cliente HTTP da API.
+ * Função de pedido à API: JSON de ida e volta, erros como ApiError.
  *
  * `baseUrl` e `fetchImpl` entram por parâmetro para permitir testes
  * sem rede e sem depender de globais (inversão de dependência).
  */
-export function criarFuncionariosApi({
+function criarRequisicao({
   baseUrl = API_BASE_URL,
   fetchImpl = (entrada, opcoes) => globalThis.fetch(entrada, opcoes),
 } = {}) {
-  async function request(path, { method = 'GET', body } = {}) {
+  return async function request(path, { method = 'GET', body } = {}) {
     const options = {
       method,
       headers: { Accept: 'application/json' },
@@ -106,7 +116,12 @@ export function criarFuncionariosApi({
     }
 
     return payload;
-  }
+  };
+}
+
+/** Cliente de /funcionarios. */
+export function criarFuncionariosApi(opcoes = {}) {
+  const request = criarRequisicao(opcoes);
 
   return {
     /** Devolve { itens, meta } com meta = { total, pagina, por_pagina, total_paginas }. */
@@ -131,5 +146,24 @@ export function criarFuncionariosApi({
   };
 }
 
-/** Instância usada pela aplicação, com a configuração padrão. */
+/**
+ * Cliente de um cadastro de apoio: /departamentos ou /cargos. Os dois têm o
+ * mesmo contrato (lista sem paginação, CRUD, 409 ao excluir com vínculo).
+ */
+export function criarCadastroApi(recurso, opcoes = {}) {
+  const request = criarRequisicao(opcoes);
+  const base = `/${recurso}`;
+
+  return {
+    listar: async () => (await request(base)).data,
+    buscar: async (id) => (await request(`${base}/${id}`)).data,
+    criar: async (dados) => (await request(base, { method: 'POST', body: dados })).data,
+    atualizar: async (id, dados) => (await request(`${base}/${id}`, { method: 'PUT', body: dados })).data,
+    remover: async (id) => request(`${base}/${id}`, { method: 'DELETE' }),
+  };
+}
+
+/** Instâncias usadas pela aplicação, com a configuração padrão. */
 export const funcionariosApi = criarFuncionariosApi();
+export const departamentosApi = criarCadastroApi('departamentos');
+export const cargosApi = criarCadastroApi('cargos');

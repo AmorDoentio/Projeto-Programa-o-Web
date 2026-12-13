@@ -1,5 +1,9 @@
-import { ApiError, funcionariosApi } from './api.js';
-import { validarDesligamento, validarFuncionario } from './validador.js';
+import {
+  ApiError, cargosApi, departamentosApi, funcionariosApi,
+} from './api.js';
+import {
+  validarCargo, validarDepartamento, validarDesligamento, validarFuncionario,
+} from './validador.js';
 import * as ui from './ui.js';
 
 /**
@@ -25,6 +29,9 @@ let totalPaginas = 1;
  * antiga pode chegar depois da nova: só a do último pedido é desenhada.
  */
 let ultimoCarregamento = 0;
+
+/** Cargos da API: o formulário confere a faixa salarial antes de enviar. */
+let cargos = [];
 
 const acoesDaTabela = {
   aoEditar: iniciarEdicao,
@@ -80,6 +87,29 @@ async function carregarFuncionarios() {
   }
 }
 
+/**
+ * Departamentos e cargos para os selects do formulário e dos filtros.
+ * Se um filtro escolhido sumiu (o item foi excluído), a lista recarrega.
+ */
+async function carregarVinculos() {
+  try {
+    const [listaDeDepartamentos, listaDeCargos] = await Promise.all([
+      departamentosApi.listar(),
+      cargosApi.listar(),
+    ]);
+
+    cargos = listaDeCargos;
+    ui.definirOpcoesDeVinculo(listaDeDepartamentos, listaDeCargos);
+
+    if (ui.definirOpcoesDosFiltros(listaDeDepartamentos, listaDeCargos)) {
+      paginaAtual = 1;
+      await carregarFuncionarios();
+    }
+  } catch (erro) {
+    tratarErro(erro, 'Não foi possível carregar os departamentos e cargos.');
+  }
+}
+
 async function iniciarEdicao(id) {
   try {
     const funcionario = await funcionariosApi.buscar(id);
@@ -98,7 +128,7 @@ async function salvar(evento) {
   }
 
   const dados = ui.obterDadosFormulario();
-  const erros = validarFuncionario(dados);
+  const erros = validarFuncionario(dados, undefined, cargos);
 
   if (Object.keys(erros).length > 0) {
     ui.mostrarErros(erros);
@@ -231,6 +261,29 @@ async function excluirFuncionario(funcionario) {
   }
 }
 
+const telas = {
+  departamentos: ui.criarTelaDeCadastro(ui.DEPARTAMENTO, {
+    api: departamentosApi, validar: validarDepartamento, aoMudar: carregarVinculos, ApiError,
+  }),
+  cargos: ui.criarTelaDeCadastro(ui.CARGO, {
+    api: cargosApi, validar: validarCargo, aoMudar: carregarVinculos, ApiError,
+  }),
+};
+
+/**
+ * Troca de aba. Voltar para Funcionários recarrega a lista, porque um nome
+ * de departamento ou cargo pode ter mudado na outra tela.
+ */
+function abrirTela(nome) {
+  ui.mostrarTela(nome);
+
+  if (nome === 'funcionarios') {
+    carregarFuncionarios();
+  } else {
+    telas[nome].carregar();
+  }
+}
+
 function iniciar() {
   ui.limitarDatasAteHoje();
   ui.aoSubmeter(salvar);
@@ -252,7 +305,9 @@ function iniciar() {
       carregarFuncionarios();
     }
   });
-  carregarFuncionarios();
+  ui.aoTrocarDeTela(abrirTela);
+  carregarVinculos();
+  abrirTela(ui.telaAtual());
 }
 
 iniciar();

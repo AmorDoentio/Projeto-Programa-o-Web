@@ -1,5 +1,7 @@
 import { formatarCpf, somenteDigitos } from '../cpf.js';
-import { formatarTelefone, hojeIso, salarioParaApi, salarioParaCampo } from '../formatos.js';
+import {
+  formatarTelefone, hojeIso, salarioParaApi, salarioParaCampo, textoDaFaixa,
+} from '../formatos.js';
 
 /**
  * Formulário de cadastro/edição: leitura dos campos, erros por campo
@@ -12,8 +14,12 @@ function elemento(seletor) {
 }
 
 const CAMPOS = [
-  'nome', 'cpf', 'rg', 'data_nascimento', 'email', 'telefone', 'data_admissao', 'salario', 'situacao',
+  'nome', 'cpf', 'rg', 'data_nascimento', 'email', 'telefone',
+  'departamento_id', 'cargo_id', 'data_admissao', 'salario', 'situacao',
 ];
+
+/** Cargos carregados da API, para mostrar a faixa do cargo escolhido. */
+let cargosConhecidos = [];
 
 function campos() {
   return Object.fromEntries(CAMPOS.map((nome) => [nome, elemento(`#${nome}`)]));
@@ -31,6 +37,8 @@ export function obterDadosFormulario() {
     data_nascimento: entradas.data_nascimento.value,
     email: entradas.email.value.trim(),
     telefone: entradas.telefone.value,
+    departamento_id: entradas.departamento_id.value,
+    cargo_id: entradas.cargo_id.value,
     salario: salarioParaApi(entradas.salario.value),
     data_admissao: entradas.data_admissao.value,
     situacao: entradas.situacao.value,
@@ -56,6 +64,48 @@ export function limparFormulario() {
   elemento('#titulo-formulario').textContent = 'Novo funcionário';
   elemento('#botao-salvar').textContent = 'Cadastrar';
   elemento('#botao-cancelar').hidden = true;
+  atualizarDicaDoCargo();
+}
+
+/**
+ * Opções de um select a partir dos itens da API, mantendo o valor escolhido
+ * se ele ainda existir. `vazio` é o texto da primeira opção (sem valor).
+ */
+export function preencherSelect(select, itens, vazio) {
+  const escolhido = select.value;
+  const opcoes = [new Option(vazio, '')];
+
+  itens.forEach((item) => {
+    opcoes.push(new Option(item.nome, String(item.id)));
+  });
+
+  select.replaceChildren(...opcoes);
+  select.value = itens.some((item) => String(item.id) === escolhido) ? escolhido : '';
+}
+
+/** Departamentos e cargos nos selects do formulário. */
+export function definirOpcoesDeVinculo(departamentos, cargos) {
+  cargosConhecidos = cargos;
+  preencherSelect(
+    elemento('#departamento_id'),
+    departamentos,
+    departamentos.length === 0 ? 'Cadastre um departamento primeiro' : 'Selecione...',
+  );
+  preencherSelect(
+    elemento('#cargo_id'),
+    cargos,
+    cargos.length === 0 ? 'Cadastre um cargo primeiro' : 'Selecione...',
+  );
+  atualizarDicaDoCargo();
+}
+
+/** "Faixa do cargo: R$ 3.000,00 a R$ 6.000,00" abaixo do select. */
+function atualizarDicaDoCargo() {
+  const dica = elemento('#dica-cargo');
+  const cargo = cargosConhecidos.find((item) => String(item.id) === elemento('#cargo_id').value);
+
+  dica.textContent = cargo ? `Faixa do cargo: ${textoDaFaixa(cargo)}` : '';
+  dica.hidden = !cargo;
 }
 
 export function iniciarEdicao(funcionario) {
@@ -68,9 +118,12 @@ export function iniciarEdicao(funcionario) {
   entradas.data_nascimento.value = funcionario.data_nascimento;
   entradas.email.value = funcionario.email;
   entradas.telefone.value = formatarTelefone(funcionario.telefone);
+  entradas.departamento_id.value = String(funcionario.departamento?.id ?? '');
+  entradas.cargo_id.value = String(funcionario.cargo?.id ?? '');
   entradas.data_admissao.value = funcionario.data_admissao;
   entradas.salario.value = salarioParaCampo(funcionario.salario);
   entradas.situacao.value = funcionario.situacao;
+  atualizarDicaDoCargo();
   limparErros();
 
   elemento('#titulo-formulario').textContent = `Editar funcionário #${funcionario.id}`;
@@ -141,9 +194,11 @@ export function configurarEventosDeFormulario() {
 
   entradas.cpf.addEventListener('input', () => aplicarMascaraDeCpf(entradas.cpf));
   entradas.telefone.addEventListener('input', () => aplicarMascaraDeTelefone(entradas.telefone));
+  entradas.cargo_id.addEventListener('change', atualizarDicaDoCargo);
 
   Object.entries(entradas).forEach(([nome, entrada]) => {
     entrada.addEventListener('input', () => limparErroCampo(nome));
+    entrada.addEventListener('change', () => limparErroCampo(nome));
   });
 }
 

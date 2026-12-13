@@ -1,14 +1,15 @@
 # Gestão de Funcionários
 
-Sistema web de RH para cadastrar, consultar e desligar funcionários. Trabalho da disciplina de
+Sistema web de RH para cadastrar, consultar e desligar funcionários, organizados em departamentos e
+cargos. Trabalho da disciplina de
 Programação Web.
 
 **Sem frameworks.** Apenas Apache, PHP 8.3, JavaScript (módulos ES nativos), HTML, CSS, SQLite e Docker.
 Nada de Laravel, React, Composer ou `npm install`.
 
-> Estado atual: **Fase 2 de 8**. Os defeitos do projeto original foram corrigidos (Fase 1) e o cadastro
-> genérico de pessoas virou o cadastro de funcionários (Fase 2). Departamentos, cargos, férias,
-> login e o novo visual vêm nas próximas fases (ver [Roteiro](#9-roteiro)).
+> Estado atual: **Fase 3 de 8**. Os defeitos do projeto original foram corrigidos (Fase 1), o cadastro
+> genérico de pessoas virou o cadastro de funcionários (Fase 2) e entraram departamentos e cargos com
+> faixa salarial (Fase 3). Férias, login e o novo visual vêm nas próximas fases (ver [Roteiro](#9-roteiro)).
 
 ---
 
@@ -42,10 +43,16 @@ de CORS.
 
 ## 2. O que o sistema faz
 
-- **Cadastro de funcionários**: nome, CPF, RG, data de nascimento, e-mail, telefone, data de
-  admissão, salário e situação (ativo ou afastado).
+- **Cadastro de funcionários**: nome, CPF, RG, data de nascimento, e-mail, telefone, departamento,
+  cargo, data de admissão, salário e situação (ativo ou afastado).
 - **Listagem** com busca por nome (sem diferenciar acentos nem maiúsculas: "jose" acha "José") ou por
-  CPF (com ou sem máscara), filtro por situação e paginação de 10 em 10.
+  CPF (com ou sem máscara), filtros por situação, departamento e cargo, e paginação de 10 em 10.
+- **Departamentos** (nome e descrição) e **cargos** (nome e faixa salarial), cada um na sua aba, com
+  a contagem de funcionários ativos. O nome é único (sem diferenciar maiúsculas).
+- **Faixa salarial**: o salário do funcionário precisa estar dentro da faixa do cargo. A faixa não pode
+  ser estreitada de um jeito que deixe um funcionário ativo ou afastado de fora (`409`).
+- **Exclusão protegida**: departamento ou cargo com funcionário vinculado não é excluído (`409`), nem
+  quando o vínculo é de um desligado, que fica no histórico. O banco também impede (`ON DELETE RESTRICT`).
 - **Desligamento**: registra a data e muda a situação para "desligado". O cadastro **não é apagado**:
   fica como histórico e não pode mais ser alterado nem excluído.
 - **Exclusão**: só para um cadastro feito por engano, e nunca de um funcionário desligado.
@@ -53,7 +60,7 @@ de CORS.
 ### Regras de validação
 
 As mesmas regras e mensagens existem no navegador (`frontend/public/js/validador.js`) e na API
-(`backend/src/Domain/FuncionarioValidator.php`), que é a fonte da verdade.
+(`backend/src/Domain/FuncionarioValidator.php` e `CadastroValidator.php`), que é a fonte da verdade.
 
 | Campo             | Regra                                                                           |
 | ----------------- | ------------------------------------------------------------------------------- |
@@ -63,10 +70,16 @@ As mesmas regras e mensagens existem no navegador (`frontend/public/js/validador
 | `data_nascimento` | data real (AAAA-MM-DD), a partir de 1900, não futura                            |
 | `email`           | formato válido, até 254 caracteres, **único** (sem diferenciar maiúsculas)      |
 | `telefone`        | DDD + número (10 ou 11 dígitos); celular começa com 9; aceita `(31) 98765-4321` |
-| `salario`         | maior que zero, até R$ 1.000.000,00, no máximo duas casas decimais              |
+| `departamento_id` | obrigatório; precisa existir                                                    |
+| `cargo_id`        | obrigatório; precisa existir                                                    |
+| `salario`         | maior que zero, até R$ 1.000.000,00, duas casas decimais, **dentro da faixa do cargo** |
 | `data_admissao`   | data real, não futura; o funcionário precisa ter **14 anos** na admissão        |
 | `situacao`        | `ativo` (padrão) ou `afastado`; `desligado` só pelo desligamento                |
 | `data_desligamento` | não futura e não anterior à admissão                                          |
+
+Departamento: `nome` de 2 a 80 caracteres (letras, números, espaço e `& / . , ( ) ' -`), único;
+`descricao` opcional, até 255. Cargo: `nome` com a mesma regra; `salario_minimo` e `salario_maximo`
+com as regras do salário, e o máximo não pode ser menor que o mínimo.
 
 No formulário, o salário pode ser digitado como no Brasil (`4.500,50`); o navegador envia `4500.50`.
 No banco ele fica em **centavos inteiros**, sem erro de arredondamento.
@@ -86,9 +99,21 @@ Pelo proxy: `http://localhost:8080/api`. Direto: `http://localhost:8081`.
 | `PUT`    | `/funcionarios/{id}`                  | Atualiza                           | `200`   |
 | `POST`   | `/funcionarios/{id}/desligamento`     | Desliga, com a data                | `200`   |
 | `DELETE` | `/funcionarios/{id}`                  | Exclui cadastro feito por engano   | `204`   |
+| `GET`    | `/departamentos`                      | Lista, com `funcionarios_ativos`   | `200`   |
+| `GET`    | `/departamentos/{id}`                 | Busca um departamento              | `200`   |
+| `POST`   | `/departamentos`                      | Cadastra (`nome`, `descricao`)     | `201`   |
+| `PUT`    | `/departamentos/{id}`                 | Atualiza                           | `200`   |
+| `DELETE` | `/departamentos/{id}`                 | Exclui, se não houver vínculo      | `204`   |
+| `GET`    | `/cargos`                             | Lista, com `funcionarios_ativos`   | `200`   |
+| `GET`    | `/cargos/{id}`                        | Busca um cargo                     | `200`   |
+| `POST`   | `/cargos`                             | Cadastra (`nome`, `salario_minimo`, `salario_maximo`) | `201` |
+| `PUT`    | `/cargos/{id}`                        | Atualiza                           | `200`   |
+| `DELETE` | `/cargos/{id}`                        | Exclui, se não houver vínculo      | `204`   |
 
-Parâmetros da listagem: `busca`, `situacao` (`ativo`, `afastado`, `desligado`), `pagina` (a partir de 1)
-e `por_pagina` (1 a 100, padrão 10).
+Parâmetros da listagem de funcionários: `busca`, `situacao` (`ativo`, `afastado`, `desligado`),
+`departamento_id`, `cargo_id`, `pagina` (a partir de 1) e `por_pagina` (1 a 100, padrão 10).
+No cadastro, o funcionário recebe `departamento_id` e `cargo_id`; na resposta, `departamento` e `cargo`
+vêm como `{ "id", "nome" }`.
 
 ```json
 {
@@ -101,6 +126,8 @@ e `por_pagina` (1 a 100, padrão 10).
       "data_nascimento": "1990-05-10",
       "email": "jose@empresa.com.br",
       "telefone": "31987654321",
+      "departamento": { "id": 1, "nome": "Tecnologia" },
+      "cargo": { "id": 1, "nome": "Analista" },
       "salario": 4500.5,
       "data_admissao": "2020-01-15",
       "situacao": "ativo",
@@ -130,6 +157,8 @@ e `por_pagina` (1 a 100, padrão 10).
 | `405`  | `method_not_allowed`                     | verbo não aceito na rota (responde `Allow`)             |
 | `409`  | `funcionario_desligado`                  | alterar, excluir ou desligar de novo um desligado       |
 | `409`  | `cpf_conflict`, `email_conflict`         | `UNIQUE` do banco recusou (corrida entre dois pedidos)  |
+| `409`  | `departamento_em_uso`, `cargo_em_uso`    | excluir departamento ou cargo com funcionário vinculado |
+| `409`  | `faixa_salarial_em_uso`                  | nova faixa deixaria funcionário ativo/afastado de fora  |
 | `415`  | `unsupported_media_type`                 | corpo sem `Content-Type: application/json`              |
 | `422`  | `validation_error`                       | campos ou parâmetros de listagem inválidos              |
 | `500`  | `internal_error`                         | erro inesperado (detalhes só no log do container)       |
@@ -137,12 +166,19 @@ e `por_pagina` (1 a 100, padrão 10).
 ### Exemplos com curl
 
 ```bash
-curl 'http://localhost:8080/api/funcionarios?busca=jose&situacao=ativo'
+curl -X POST http://localhost:8080/api/departamentos \
+  -H 'Content-Type: application/json' -d '{"nome":"Tecnologia","descricao":"Sistemas e suporte"}'
+
+curl -X POST http://localhost:8080/api/cargos \
+  -H 'Content-Type: application/json' -d '{"nome":"Analista","salario_minimo":"3000","salario_maximo":"6000"}'
+
+curl 'http://localhost:8080/api/funcionarios?busca=jose&situacao=ativo&departamento_id=1'
 
 curl -X POST http://localhost:8080/api/funcionarios \
   -H 'Content-Type: application/json' \
   -d '{"nome":"José da Silva","cpf":"529.982.247-25","rg":"MG-12.345.678","data_nascimento":"1990-05-10",
-       "email":"jose@empresa.com.br","telefone":"(31) 98765-4321","salario":"4500.50","data_admissao":"2020-01-15"}'
+       "email":"jose@empresa.com.br","telefone":"(31) 98765-4321","departamento_id":1,"cargo_id":1,
+       "salario":"4500.50","data_admissao":"2020-01-15"}'
 
 curl -X POST http://localhost:8080/api/funcionarios/1/desligamento \
   -H 'Content-Type: application/json' -d '{"data_desligamento":"2024-03-31"}'
@@ -163,6 +199,12 @@ desligado sempre com data de desligamento (e só desligado), e desligamento não
 A migração 001 remove a tabela `pessoas` do projeto original, que só tinha dados de teste e não tem os
 campos obrigatórios de um funcionário.
 
+A migração 002 cria `departamentos` e `cargos` (nome único sem diferenciar maiúsculas; faixa com
+máximo ≥ mínimo > 0) e torna `departamento_id` e `cargo_id` obrigatórios no funcionário, com chave
+estrangeira `ON DELETE RESTRICT` (a conexão liga `PRAGMA foreign_keys`). Se o banco já tinha
+funcionários da Fase 2, eles vão para "Sem departamento" e "Sem cargo definido", cuja faixa cobre os
+salários existentes; num banco novo nada disso é criado.
+
 ---
 
 ## 5. Estrutura
@@ -172,15 +214,15 @@ campos obrigatórios de um funcionário.
 ├── docker-compose.yml          # aplicação + perfil "testes"
 ├── backend/
 │   ├── bin/init-db.php         # aplica as migrações na subida do container
-│   ├── database/migrations/    # 001_funcionarios.sql, ...
+│   ├── database/migrations/    # 001_funcionarios.sql, 002_departamentos_cargos.sql
 │   ├── docker/                 # vhost do Apache, php.ini, entrypoint
 │   ├── public/index.php        # único ponto de entrada da API
 │   ├── src/
 │   │   ├── Bootstrap.php       # monta as dependências (composition root)
 │   │   ├── Routes.php          # tabela de rotas
 │   │   ├── Controller/         # HTTP <-> serviço
-│   │   ├── Service/            # regras de negócio (únicos, desligamento, filtros)
-│   │   ├── Domain/             # Funcionario, Situacao, Cpf, Data, Texto, validador
+│   │   ├── Service/            # regras de negócio (únicos, desligamento, faixa, vínculos)
+│   │   ├── Domain/             # Funcionario, Departamento, Cargo, Dinheiro, Cpf, Data, validadores
 │   │   ├── Repository/         # interface, implementação PDO, filtro e página
 │   │   ├── Database/           # conexão PDO e Migrator
 │   │   ├── Http/               # Request, Response, Router, Cors, ErrorHandler, Presenter
@@ -196,7 +238,7 @@ campos obrigatórios de um funcionário.
 │   │       ├── validador.js    # mesmas regras da API
 │   │       ├── formatos.js     # telefone, datas, dinheiro
 │   │       ├── cpf.js
-│   │       ├── ui/             # formulário, tabela, filtros, desligamento, mensagens
+│   │       ├── ui/             # abas, formulário, tabela, filtros, desligamento, cadastros
 │   │       └── app.js          # orquestração
 │   └── tests/                  # suíte do navegador, rodada no Node
 └── scripts/smoke-test.sh       # teste de fumaça com curl
@@ -223,9 +265,9 @@ cd frontend && node tests/rodar.js
 
 | Suíte            | Casos | O que cobre |
 | ---------------- | ----: | ----------- |
-| Unidade (PHP)    | 231   | CPF, validação de cada campo, serviço, filtros, migrações, erros e o contrato do repositório rodado no SQLite e num dublê em memória |
-| HTTP (PHP)       | 79    | CRUD, duplicados, busca/filtro/paginação, desligamento e 409, protocolo (404, 405, 415, CORS, HEAD, OPTIONS, Location atrás do proxy) |
-| Frontend (Node)  | 147   | as mesmas regras de validação do backend, máscaras, formatos, cliente HTTP e textos da listagem |
+| Unidade (PHP)    | 282   | CPF, validação de cada campo, serviço, filtros, migrações (incluindo a 002 sobre um banco da Fase 2), departamentos e cargos (nome único, faixa, exclusão bloqueada), erros e o contrato do repositório rodado no SQLite e num dublê em memória |
+| HTTP (PHP)       | 100   | CRUD, duplicados, busca/filtros/paginação, desligamento e 409, departamentos e cargos (faixa, em uso), protocolo (404, 405, 415, CORS, HEAD, OPTIONS, Location atrás do proxy) |
+| Frontend (Node)  | 175   | as mesmas regras de validação do backend (inclusive a faixa do cargo), máscaras, formatos, cliente HTTP, abas e textos das telas |
 
 A suíte HTTP roda contra o serviço `backend-testes`, com banco em memória, porque ela desliga
 funcionários, e desligado não pode ser apagado. O banco de demonstração nunca recebe dados de teste.
@@ -237,6 +279,9 @@ funcionários, e desligado não pode ser apagado. O banco de demonstração nunc
 - **Camadas explícitas** (Controller → Service → Repository) e um único tradutor de exceções em JSON
   (`Http/ErrorHandler`).
 - **Desligar não é excluir**: o histórico do funcionário é preservado, como exige um sistema de RH.
+  Pelo mesmo motivo, um departamento ou cargo usado por um desligado não pode ser excluído.
+- **A faixa salarial é do cargo** e é conferida nos dois sentidos: ao salvar o funcionário e ao mudar
+  a faixa. Desligados não prendem a faixa, porque o salário deles é histórico.
 - **Dinheiro em centavos inteiros** no banco; o salário digitado como texto vira centavos sem passar
   por ponto flutuante.
 - **Busca sem acento**: uma coluna `nome_busca` guarda o nome em minúsculas e sem acentos, porque o
@@ -252,6 +297,8 @@ funcionários, e desligado não pode ser apagado. O banco de demonstração nunc
 
 - Ainda **não há login**: qualquer pessoa com acesso à página vê os salários. A Fase 5 cria os
   perfis RH, Gestor e Funcionário, e a API deixa de enviar o salário a quem não pode vê-lo.
+- O banco começa vazio: antes do primeiro funcionário, cadastre um departamento e um cargo nas abas
+  correspondentes. Os dados fictícios de demonstração entram na Fase 7.
 - Use apenas dados fictícios (LGPD).
 
 ---
@@ -262,7 +309,7 @@ funcionários, e desligado não pode ser apagado. O banco de demonstração nunc
 | ---- | ------------------------------------------------------------------------ | ---------- |
 | 1    | Correção dos 12 defeitos do projeto original, cada um com teste          | concluída  |
 | 2    | Pessoa vira Funcionário, migrações, busca, paginação e desligamento      | concluída  |
-| 3    | Departamentos e cargos (faixa salarial)                                  | a fazer    |
+| 3    | Departamentos e cargos (faixa salarial)                                  | concluída  |
 | 4    | Férias e afastamentos                                                    | a fazer    |
 | 5    | Login e perfis de acesso (proteção do salário)                           | a fazer    |
 | 6    | Novo visual: menu lateral, painel e telas responsivas                    | a fazer    |

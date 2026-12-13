@@ -1,4 +1,5 @@
 import { testeApi } from './grupos/api.js';
+import { testeCadastros } from './grupos/cadastros.js';
 import { testeCpf } from './grupos/cpf.js';
 import { testeFormatos } from './grupos/formatos.js';
 import { testeFormulario } from './grupos/formulario.js';
@@ -23,6 +24,7 @@ const testes = [
   ['api', testeApi],
   ['formulário', testeFormulario],
   ['tabela', testeTabela],
+  ['departamentos e cargos', testeCadastros],
 ];
 
 const inicio = performance.now();

@@ -41,6 +41,22 @@ export function formatarMoeda(valor) {
 }
 
 /**
+ * 450050 centavos → "R$ 4.500,50", com espaço comum: o mesmo texto que o
+ * backend (Dinheiro::formatar) usa nas mensagens, para as duas baterem.
+ */
+export function formatarReais(centavos) {
+  const inteiro = Math.trunc(Number(centavos) / 100);
+  const resto = String(Math.abs(Number(centavos) % 100)).padStart(2, '0');
+
+  return `R$ ${String(inteiro).replace(/\B(?=(\d{3})+(?!\d))/g, '.')},${resto}`;
+}
+
+/** Cargo da API (faixa em reais) → "R$ 3.000,00 a R$ 6.000,00". */
+export function textoDaFaixa(cargo) {
+  return `${formatarReais(Math.round(cargo.salario_minimo * 100))} a ${formatarReais(Math.round(cargo.salario_maximo * 100))}`;
+}
+
+/**
  * Salário digitado como no Brasil ("4.500,50") ou como na API ("4500.50")
  * vira o formato da API. Com vírgula, o ponto é separador de milhar.
  */

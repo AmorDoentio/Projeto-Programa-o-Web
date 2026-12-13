@@ -8,7 +8,7 @@ import {
  * Consulta o DOM sob demanda (sem efeito colateral no import).
  */
 
-const TOTAL_COLUNAS = 7;
+const TOTAL_COLUNAS = 8;
 
 function elemento(seletor) {
   return document.querySelector(seletor);
@@ -103,6 +103,7 @@ function criarLinha(funcionario, acoes) {
     criarCelula(funcionario.nome),
     criarCelula(formatarCpf(funcionario.cpf), 'celula-numero'),
     criarCelulaContato(funcionario),
+    criarCelulaVinculo(funcionario),
     criarCelula(formatarData(funcionario.data_admissao), 'celula-numero'),
     criarCelula(formatarMoeda(funcionario.salario), 'celula-numero'),
     criarCelulaSituacao(funcionario),
@@ -134,6 +135,21 @@ function criarCelulaContato(funcionario) {
   telefone.textContent = formatarTelefone(funcionario.telefone);
 
   celula.append(email, telefone);
+
+  return celula;
+}
+
+function criarCelulaVinculo(funcionario) {
+  const celula = document.createElement('td');
+  const departamento = document.createElement('span');
+  departamento.className = 'vinculo-departamento';
+  departamento.textContent = funcionario.departamento?.nome ?? '';
+
+  const cargo = document.createElement('span');
+  cargo.className = 'vinculo-cargo';
+  cargo.textContent = funcionario.cargo?.nome ?? '';
+
+  celula.append(departamento, cargo);
 
   return celula;
 }

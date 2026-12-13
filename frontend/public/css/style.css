@@ -61,8 +61,45 @@ body {
 
 /* Sem isto, a tabela larga estica a página inteira no celular em vez de
    rolar dentro do próprio cartão. */
-.conteudo > * {
+.conteudo > *,
+.tela > * {
   min-width: 0;
+}
+
+/* Cada aba é uma tela com seus cartões empilhados. */
+.tela {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.abas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1.25rem;
+}
+
+.aba {
+  padding: 0.45rem 0.9rem;
+  border-radius: 999px;
+  color: #ffffff;
+  text-decoration: none;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.aba:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.aba:focus-visible {
+  outline: 3px solid #ffffff;
+  outline-offset: 2px;
+}
+
+.aba[aria-current="page"] {
+  background: #ffffff;
+  color: var(--cor-primaria-escura);
 }
 
 .cartao {
@@ -137,6 +174,17 @@ body {
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
+}
+
+.dica-campo,
+.dica-formulario {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--cor-texto-suave);
+}
+
+.dica-formulario {
+  margin: 1rem 0 0;
 }
 
 .erro-campo {
@@ -326,7 +374,7 @@ tbody tr:hover {
 .filtros {
   display: grid;
   gap: 1rem;
-  grid-template-columns: 2fr 1fr;
+  grid-template-columns: 2fr repeat(3, 1fr);
   margin-bottom: 1.25rem;
 }
 
@@ -340,11 +388,14 @@ tbody tr:hover {
 }
 
 .contato-email,
-.contato-telefone {
+.contato-telefone,
+.vinculo-departamento,
+.vinculo-cargo {
   display: block;
 }
 
-.contato-telefone {
+.contato-telefone,
+.vinculo-cargo {
   color: var(--cor-texto-suave);
   font-size: 0.85rem;
 }
@@ -441,6 +492,16 @@ tbody tr:hover {
   font-size: 0.85rem;
 }
 
+@media (max-width: 900px) {
+  .filtros {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .filtros .campo--largo {
+    grid-column: span 2;
+  }
+}
+
 @media (max-width: 600px) {
   .campo--largo {
     grid-column: auto;
@@ -448,6 +509,10 @@ tbody tr:hover {
 
   .filtros {
     grid-template-columns: 1fr;
+  }
+
+  .filtros .campo--largo {
+    grid-column: auto;
   }
 
   .topo {
