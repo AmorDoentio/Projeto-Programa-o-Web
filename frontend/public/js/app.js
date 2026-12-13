@@ -1,8 +1,8 @@
 import {
-  ApiError, cargosApi, departamentosApi, funcionariosApi,
+  ApiError, ausenciasApi, cargosApi, departamentosApi, funcionariosApi, listarTodosOsFuncionarios,
 } from './api.js';
 import {
-  validarCargo, validarDepartamento, validarDesligamento, validarFuncionario,
+  validarAusencia, validarCargo, validarDepartamento, validarDesligamento, validarFuncionario,
 } from './validador.js';
 import * as ui from './ui.js';
 
@@ -233,7 +233,8 @@ async function excluirFuncionario(funcionario) {
 
   const confirmado = window.confirm(
     `Excluir o cadastro de "${funcionario.nome}"?\n\n`
-    + 'Use a exclusão só para um cadastro feito por engano. '
+    + 'Use a exclusão só para um cadastro feito por engano: as férias e os afastamentos '
+    + 'registrados para ele também são apagados. '
     + 'Para quem saiu da empresa, use "Desligar", que mantém o histórico.',
   );
 
@@ -268,11 +269,18 @@ const telas = {
   cargos: ui.criarTelaDeCadastro(ui.CARGO, {
     api: cargosApi, validar: validarCargo, aoMudar: carregarVinculos, ApiError,
   }),
+  ausencias: ui.criarTelaDeAusencias({
+    api: ausenciasApi,
+    listarFuncionarios: () => listarTodosOsFuncionarios(funcionariosApi),
+    validar: (dados, dataAdmissao) => validarAusencia(dados, undefined, dataAdmissao),
+    ApiError,
+  }),
 };
 
 /**
  * Troca de aba. Voltar para Funcionários recarrega a lista, porque um nome
- * de departamento ou cargo pode ter mudado na outra tela.
+ * de departamento ou cargo (ou uma férias em andamento) pode ter mudado na
+ * outra tela.
  */
 function abrirTela(nome) {
   ui.mostrarTela(nome);

@@ -18,6 +18,10 @@ const NASCIMENTO_MINIMO = '1900-01-01';
 const CADASTRO_NOME_MINIMO = 2;
 const CADASTRO_NOME_MAXIMO = 80;
 const DESCRICAO_MAXIMO = 255;
+const OBSERVACAO_MAXIMO = 255;
+const FERIAS_MAXIMO_DIAS = 30;
+const AFASTAMENTO_MAXIMO_DIAS = 365;
+const TIPOS_AUSENCIA = ['ferias', 'licenca_medica', 'licenca_maternidade', 'licenca_paternidade', 'outro'];
 
 // Mesmo padrão do backend: palavras de letras separadas por um único espaço,
 // hífen ou apóstrofo; cada palavra pode terminar em ponto (abreviação).
@@ -388,4 +392,84 @@ export function validarCargo(dados) {
     salario_minimo: minimo.erro,
     salario_maximo: erroMaximo,
   });
+}
+
+/** Dias de um período com as duas pontas incluídas (01/07 a 10/07 = 10). */
+export function diasEntre(inicio, fim) {
+  if (!dataValida(inicio) || !dataValida(fim)) {
+    return 0;
+  }
+
+  const [a, b] = [inicio, fim].map((iso) => {
+    const [ano, mes, dia] = iso.split('-').map(Number);
+
+    return Date.UTC(ano, mes - 1, dia);
+  });
+
+  return Math.round((b - a) / 86_400_000) + 1;
+}
+
+/** Hoje + 1 ano, como o "+1 year" do PHP (29/02 vira 01/03). */
+export function umAnoDepois(hoje) {
+  const [ano, mes, dia] = hoje.split('-').map(Number);
+  const data = new Date(Date.UTC(ano + 1, mes - 1, dia));
+
+  return data.toISOString().slice(0, 10);
+}
+
+function validarDataDeAusencia(valor, rotulo) {
+  if (valor === '') {
+    return `${rotulo} é obrigatória.`;
+  }
+
+  return dataValida(valor) ? null : `${rotulo} é inválida. Use o formato AAAA-MM-DD.`;
+}
+
+/**
+ * Férias ou afastamento: mesmas regras de AusenciaValidator.php. Com
+ * `dataAdmissao`, confere também que não começa antes dela, como o serviço.
+ * A sobreposição com outra ausência só a API confere.
+ */
+export function validarAusencia(dados, hoje = hojeIso(), dataAdmissao = '') {
+  const tipo = normalizar(dados.tipo);
+  const inicio = normalizar(dados.data_inicio);
+  const fim = normalizar(dados.data_fim);
+  const observacao = normalizar(dados.observacao);
+
+  const erros = {
+    tipo: null,
+    data_inicio: validarDataDeAusencia(inicio, 'A data de início'),
+    data_fim: validarDataDeAusencia(fim, 'A data de fim'),
+    observacao: tamanho(observacao) > OBSERVACAO_MAXIMO
+      ? `A observação deve ter no máximo ${OBSERVACAO_MAXIMO} caracteres.`
+      : null,
+  };
+
+  if (tipo === '') {
+    erros.tipo = 'Selecione o tipo de ausência.';
+  } else if (!TIPOS_AUSENCIA.includes(tipo)) {
+    erros.tipo = `O tipo deve ser "${TIPOS_AUSENCIA.join('", "')}".`;
+  }
+
+  if (erros.data_inicio === null && inicio > umAnoDepois(hoje)) {
+    erros.data_inicio = 'A data de início pode ser de no máximo um ano a partir de hoje.';
+  }
+
+  if (erros.data_inicio === null && erros.data_fim === null) {
+    const dias = diasEntre(inicio, fim);
+
+    if (dias < 1) {
+      erros.data_fim = 'A data de fim não pode ser anterior à data de início.';
+    } else if (tipo === 'ferias' && dias > FERIAS_MAXIMO_DIAS) {
+      erros.data_fim = `As férias podem ter no máximo ${FERIAS_MAXIMO_DIAS} dias por período (este tem ${dias}).`;
+    } else if (TIPOS_AUSENCIA.includes(tipo) && tipo !== 'ferias' && dias > AFASTAMENTO_MAXIMO_DIAS) {
+      erros.data_fim = `Um afastamento pode ter no máximo ${AFASTAMENTO_MAXIMO_DIAS} dias por registro (este tem ${dias}).`;
+    }
+  }
+
+  if (erros.data_inicio === null && dataAdmissao !== '' && inicio < dataAdmissao) {
+    erros.data_inicio = `A ausência não pode começar antes da admissão (${formatarData(dataAdmissao)}).`;
+  }
+
+  return semNulos(erros);
 }

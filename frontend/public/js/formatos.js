@@ -92,3 +92,40 @@ export function hojeIso(agora = new Date()) {
 
   return `${agora.getFullYear()}-${mes}-${dia}`;
 }
+
+const ROTULOS_TIPO_AUSENCIA = {
+  ferias: 'Férias',
+  licenca_medica: 'Licença médica',
+  licenca_maternidade: 'Licença-maternidade',
+  licenca_paternidade: 'Licença-paternidade',
+  outro: 'Outro afastamento',
+};
+
+/** Tipos na ordem em que aparecem nos selects. */
+export const TIPOS_AUSENCIA = Object.keys(ROTULOS_TIPO_AUSENCIA);
+
+export function rotuloTipoAusencia(tipo) {
+  return ROTULOS_TIPO_AUSENCIA[tipo] ?? tipo;
+}
+
+const ROTULOS_SITUACAO_AUSENCIA = {
+  agendada: 'Agendada',
+  em_andamento: 'Em andamento',
+  concluida: 'Concluída',
+};
+
+export function rotuloSituacaoAusencia(situacao) {
+  return ROTULOS_SITUACAO_AUSENCIA[situacao] ?? situacao;
+}
+
+/** "2025-07-01", "2025-07-10" → "01/07/2025 a 10/07/2025". */
+export function formatarPeriodo(inicio, fim) {
+  return `${formatarData(inicio)} a ${formatarData(fim)}`;
+}
+
+/** "De férias até 10/07/2025", para a linha do funcionário. */
+export function textoDaAusenciaAtual(ausencia) {
+  const ate = formatarData(ausencia.data_fim);
+
+  return ausencia.tipo === 'ferias' ? `De férias até ${ate}` : `${rotuloTipoAusencia(ausencia.tipo)} até ${ate}`;
+}

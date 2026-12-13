@@ -1,10 +1,10 @@
 /**
- * Abas do topo: Funcionários, Departamentos e Cargos. A tela escolhida fica no
- * endereço (#departamentos), então recarregar a página ou usar o "voltar" do
- * navegador mantém o usuário onde estava.
+ * Abas do topo: Funcionários, Departamentos, Cargos e Férias e afastamentos.
+ * A tela escolhida fica no endereço (#departamentos), então recarregar a
+ * página ou usar o "voltar" do navegador mantém o usuário onde estava.
  */
 
-export const TELAS = ['funcionarios', 'departamentos', 'cargos'];
+export const TELAS = ['funcionarios', 'departamentos', 'cargos', 'ausencias'];
 
 /** "#cargos" → "cargos"; qualquer outra coisa → "funcionarios". */
 export function telaDoHash(hash) {

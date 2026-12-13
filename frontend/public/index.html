@@ -11,11 +11,12 @@
 <body>
   <header class="topo">
     <h1>Gestão de Funcionários</h1>
-    <p>Funcionários, departamentos e cargos da empresa.</p>
+    <p>Funcionários, departamentos, cargos, férias e afastamentos da empresa.</p>
     <nav class="abas" aria-label="Seções do sistema">
       <a class="aba" href="#funcionarios" data-aba="funcionarios">Funcionários</a>
       <a class="aba" href="#departamentos" data-aba="departamentos">Departamentos</a>
       <a class="aba" href="#cargos" data-aba="cargos">Cargos</a>
+      <a class="aba" href="#ausencias" data-aba="ausencias">Férias e afastamentos</a>
     </nav>
   </header>
 
@@ -292,6 +293,108 @@
           </table>
         </div>
         <p id="vazio-cargos" class="estado-vazio" hidden>Nenhum cargo cadastrado ainda.</p>
+      </section>
+    </div>
+
+    <div class="tela" id="tela-ausencias" data-tela="ausencias" hidden>
+      <section class="cartao" aria-labelledby="titulo-form-ausencia">
+        <h2 id="titulo-form-ausencia">Nova ausência</h2>
+        <form id="form-ausencia" class="formulario" novalidate>
+          <input type="hidden" name="id">
+          <div class="grade">
+            <div class="campo campo--largo">
+              <label for="ausencia-funcionario">Funcionário</label>
+              <select id="ausencia-funcionario" name="funcionario_id" aria-describedby="erro-ausencia-funcionario" required>
+                <option value="">Carregando...</option>
+              </select>
+              <p class="erro-campo" id="erro-ausencia-funcionario" data-erro="funcionario_id" role="alert" hidden></p>
+            </div>
+            <div class="campo campo--largo">
+              <label for="ausencia-tipo">Tipo</label>
+              <select id="ausencia-tipo" name="tipo" aria-describedby="erro-ausencia-tipo" required>
+                <option value="">Selecione...</option>
+              </select>
+              <p class="erro-campo" id="erro-ausencia-tipo" data-erro="tipo" role="alert" hidden></p>
+            </div>
+            <div class="campo">
+              <label for="ausencia-inicio">Início</label>
+              <input type="date" id="ausencia-inicio" name="data_inicio" min="1900-01-01"
+                aria-describedby="erro-ausencia-inicio" required>
+              <p class="erro-campo" id="erro-ausencia-inicio" data-erro="data_inicio" role="alert" hidden></p>
+            </div>
+            <div class="campo">
+              <label for="ausencia-fim">Fim (último dia)</label>
+              <input type="date" id="ausencia-fim" name="data_fim" min="1900-01-01"
+                aria-describedby="dica-ausencia-dias erro-ausencia-fim" required>
+              <p class="dica-campo" id="dica-ausencia-dias" hidden></p>
+              <p class="erro-campo" id="erro-ausencia-fim" data-erro="data_fim" role="alert" hidden></p>
+            </div>
+            <div class="campo campo--largo">
+              <label for="ausencia-observacao">Observação (opcional)</label>
+              <input type="text" id="ausencia-observacao" name="observacao" maxlength="255" autocomplete="off"
+                placeholder="Ex.: primeiro período aquisitivo" aria-describedby="erro-ausencia-observacao">
+              <p class="erro-campo" id="erro-ausencia-observacao" data-erro="observacao" role="alert" hidden></p>
+            </div>
+          </div>
+          <p class="dica-formulario">Férias: até 30 dias por período. Os períodos de um funcionário não podem se sobrepor nem começar antes da admissão.</p>
+          <div class="acoes-formulario">
+            <button type="submit" class="botao-primario" data-botao="salvar">Cadastrar</button>
+            <button type="button" class="botao-secundario" data-botao="cancelar" hidden>Cancelar edição</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="cartao" aria-labelledby="titulo-lista-ausencias">
+        <h2 id="titulo-lista-ausencias">Férias e afastamentos</h2>
+        <form id="filtros-ausencias" class="filtros filtros--tres" role="search">
+          <div class="campo">
+            <label for="filtro-ausencia-funcionario">Funcionário</label>
+            <select id="filtro-ausencia-funcionario" name="funcionario_id">
+              <option value="">Todos</option>
+            </select>
+          </div>
+          <div class="campo">
+            <label for="filtro-ausencia-tipo">Tipo</label>
+            <select id="filtro-ausencia-tipo" name="tipo">
+              <option value="">Todos</option>
+            </select>
+          </div>
+          <div class="campo">
+            <label for="filtro-ausencia-situacao">Situação</label>
+            <select id="filtro-ausencia-situacao" name="situacao">
+              <option value="atuais">Em andamento e agendadas</option>
+              <option value="em_andamento">Em andamento</option>
+              <option value="agendada">Agendadas</option>
+              <option value="concluida">Concluídas</option>
+              <option value="">Todas</option>
+            </select>
+          </div>
+        </form>
+        <div id="mensagem-ausencias" class="mensagem" role="status" aria-live="polite" hidden></div>
+        <div class="tabela-rolagem">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Funcionário</th>
+                <th scope="col">Tipo</th>
+                <th scope="col">Período</th>
+                <th scope="col">Dias</th>
+                <th scope="col">Situação</th>
+                <th scope="col">Ações</th>
+              </tr>
+            </thead>
+            <tbody id="corpo-ausencias"></tbody>
+          </table>
+        </div>
+        <p id="vazio-ausencias" class="estado-vazio" hidden></p>
+        <nav class="paginacao" aria-label="Paginação das ausências">
+          <p id="contador-ausencias" class="contador"></p>
+          <div class="paginacao-botoes">
+            <button type="button" id="ausencias-anterior" class="botao-secundario" disabled>Anterior</button>
+            <span id="ausencias-pagina" class="pagina-atual"></span>
+            <button type="button" id="ausencias-proxima" class="botao-secundario" disabled>Próxima</button>
+          </div>
+        </nav>
       </section>
     </div>
   </main>

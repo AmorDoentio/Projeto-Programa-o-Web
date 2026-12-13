@@ -382,6 +382,10 @@ tbody tr:hover {
   grid-column: auto;
 }
 
+.filtros--tres {
+  grid-template-columns: repeat(3, 1fr);
+}
+
 .celula-numero {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -422,6 +426,30 @@ tbody tr:hover {
 .selo--desligado {
   background: #eceff3;
   color: var(--cor-texto-suave);
+}
+
+.selo--em_andamento {
+  background: var(--cor-info-fundo);
+  color: var(--cor-info-texto);
+}
+
+.selo--agendada {
+  background: var(--cor-alerta-fundo);
+  color: var(--cor-alerta-texto);
+}
+
+.selo--concluida {
+  background: #eceff3;
+  color: var(--cor-texto-suave);
+}
+
+/* "De férias até 10/07/2025" abaixo do selo de situação do funcionário. */
+.selo-ausencia {
+  display: block;
+  margin-top: 0.2rem;
+  color: var(--cor-info-texto);
+  font-size: 0.78rem;
+  white-space: nowrap;
 }
 
 .selo-data {
@@ -493,7 +521,8 @@ tbody tr:hover {
 }
 
 @media (max-width: 900px) {
-  .filtros {
+  .filtros,
+  .filtros--tres {
     grid-template-columns: 1fr 1fr;
   }
 
@@ -507,7 +536,8 @@ tbody tr:hover {
     grid-column: auto;
   }
 
-  .filtros {
+  .filtros,
+  .filtros--tres {
     grid-template-columns: 1fr;
   }
 

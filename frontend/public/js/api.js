@@ -163,7 +163,76 @@ export function criarCadastroApi(recurso, opcoes = {}) {
   };
 }
 
+/** Query da listagem de ausências, só com os filtros preenchidos. */
+export function queryDasAusencias({
+  funcionarioId = '', tipo = '', situacao = '', pagina = 1, porPagina,
+} = {}) {
+  const parametros = new URLSearchParams();
+  const definir = (nome, valor) => {
+    if (String(valor) !== '') {
+      parametros.set(nome, String(valor));
+    }
+  };
+
+  definir('funcionario_id', funcionarioId);
+  definir('tipo', tipo);
+  definir('situacao', situacao);
+
+  if (pagina > 1) {
+    parametros.set('pagina', String(pagina));
+  }
+
+  if (porPagina !== undefined) {
+    parametros.set('por_pagina', String(porPagina));
+  }
+
+  const texto = parametros.toString();
+
+  return texto === '' ? '' : `?${texto}`;
+}
+
+/** Cliente de férias e afastamentos. Criar é pelo funcionário; o resto, pelo id da ausência. */
+export function criarAusenciasApi(opcoes = {}) {
+  const request = criarRequisicao(opcoes);
+
+  return {
+    /** Devolve { itens, meta }, como a listagem de funcionários. */
+    listar: async (filtros = {}) => {
+      const resposta = await request(`/ausencias${queryDasAusencias(filtros)}`);
+
+      return { itens: resposta.data, meta: resposta.meta };
+    },
+    criar: async (funcionarioId, dados) => (await request(`/funcionarios/${funcionarioId}/ausencias`, {
+      method: 'POST',
+      body: dados,
+    })).data,
+    atualizar: async (id, dados) => (await request(`/ausencias/${id}`, { method: 'PUT', body: dados })).data,
+    remover: async (id) => request(`/ausencias/${id}`, { method: 'DELETE' }),
+  };
+}
+
+/**
+ * Todos os funcionários, página por página (100 por vez), para os selects
+ * da tela de ausências.
+ */
+export async function listarTodosOsFuncionarios(api) {
+  const todos = [];
+  let pagina = 1;
+  let totalPaginas = 1;
+
+  do {
+    // eslint-disable-next-line no-await-in-loop
+    const { itens, meta } = await api.listar({ pagina, porPagina: 100 });
+    todos.push(...itens);
+    totalPaginas = meta.total_paginas;
+    pagina += 1;
+  } while (pagina <= totalPaginas);
+
+  return todos;
+}
+
 /** Instâncias usadas pela aplicação, com a configuração padrão. */
 export const funcionariosApi = criarFuncionariosApi();
 export const departamentosApi = criarCadastroApi('departamentos');
 export const cargosApi = criarCadastroApi('cargos');
+export const ausenciasApi = criarAusenciasApi();

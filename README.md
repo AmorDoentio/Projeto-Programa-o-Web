@@ -1,15 +1,16 @@
 # Gestão de Funcionários
 
 Sistema web de RH para cadastrar, consultar e desligar funcionários, organizados em departamentos e
-cargos. Trabalho da disciplina de
+cargos, com o registro de férias e afastamentos. Trabalho da disciplina de
 Programação Web.
 
 **Sem frameworks.** Apenas Apache, PHP 8.3, JavaScript (módulos ES nativos), HTML, CSS, SQLite e Docker.
 Nada de Laravel, React, Composer ou `npm install`.
 
-> Estado atual: **Fase 3 de 8**. Os defeitos do projeto original foram corrigidos (Fase 1), o cadastro
-> genérico de pessoas virou o cadastro de funcionários (Fase 2) e entraram departamentos e cargos com
-> faixa salarial (Fase 3). Férias, login e o novo visual vêm nas próximas fases (ver [Roteiro](#9-roteiro)).
+> Estado atual: **Fase 4 de 8**. Os defeitos do projeto original foram corrigidos (Fase 1), o cadastro
+> genérico de pessoas virou o cadastro de funcionários (Fase 2), entraram departamentos e cargos com
+> faixa salarial (Fase 3) e o registro de férias e afastamentos (Fase 4). Login e o novo visual vêm nas
+> próximas fases (ver [Roteiro](#9-roteiro)).
 
 ---
 
@@ -51,6 +52,9 @@ de CORS.
   a contagem de funcionários ativos. O nome é único (sem diferenciar maiúsculas).
 - **Faixa salarial**: o salário do funcionário precisa estar dentro da faixa do cargo. A faixa não pode
   ser estreitada de um jeito que deixe um funcionário ativo ou afastado de fora (`409`).
+- **Férias e afastamentos** (aba própria): férias, licença médica, licença-maternidade,
+  licença-paternidade e outros afastamentos, com período, dias e situação (agendada, em andamento ou
+  concluída). A lista de funcionários mostra quem está ausente hoje ("De férias até 20/12/2026").
 - **Exclusão protegida**: departamento ou cargo com funcionário vinculado não é excluído (`409`), nem
   quando o vínculo é de um desligado, que fica no histórico. O banco também impede (`ON DELETE RESTRICT`).
 - **Desligamento**: registra a data e muda a situação para "desligado". O cadastro **não é apagado**:
@@ -76,6 +80,20 @@ As mesmas regras e mensagens existem no navegador (`frontend/public/js/validador
 | `data_admissao`   | data real, não futura; o funcionário precisa ter **14 anos** na admissão        |
 | `situacao`        | `ativo` (padrão) ou `afastado`; `desligado` só pelo desligamento                |
 | `data_desligamento` | não futura e não anterior à admissão                                          |
+
+Férias e afastamentos (`AusenciaValidator.php` e `AusenciaService.php`):
+
+| Regra | Mensagem/efeito |
+| ----- | --------------- |
+| `tipo`: `ferias`, `licenca_medica`, `licenca_maternidade`, `licenca_paternidade` ou `outro` | 422 |
+| `data_inicio` e `data_fim`: datas reais; o fim não antes do início (as duas pontas contam) | 422 |
+| Férias: **no máximo 30 dias** por período; afastamentos: até 365 dias por registro | 422 |
+| Início no máximo um ano à frente de hoje (barra datas digitadas erradas) | 422 |
+| **Não começa antes da admissão** | 422 em `data_inicio` |
+| **Não se sobrepõe** a outra ausência do mesmo funcionário | 422 em `data_inicio`, citando a outra |
+| **Funcionário desligado não recebe** novas ausências, e as dele não podem ser alteradas | 409 `funcionario_desligado` |
+| A admissão não pode passar a ser posterior à primeira ausência | 422 em `data_admissao` |
+| O desligamento não pode ser antes do fim de uma ausência registrada | 422 em `data_desligamento` |
 
 Departamento: `nome` de 2 a 80 caracteres (letras, números, espaço e `& / . , ( ) ' -`), único;
 `descricao` opcional, até 255. Cargo: `nome` com a mesma regra; `salario_minimo` e `salario_maximo`
@@ -109,11 +127,22 @@ Pelo proxy: `http://localhost:8080/api`. Direto: `http://localhost:8081`.
 | `POST`   | `/cargos`                             | Cadastra (`nome`, `salario_minimo`, `salario_maximo`) | `201` |
 | `PUT`    | `/cargos/{id}`                        | Atualiza                           | `200`   |
 | `DELETE` | `/cargos/{id}`                        | Exclui, se não houver vínculo      | `204`   |
+| `GET`    | `/funcionarios/{id}/ausencias`        | Férias e afastamentos do funcionário | `200` |
+| `POST`   | `/funcionarios/{id}/ausencias`        | Registra (`tipo`, `data_inicio`, `data_fim`, `observacao`) | `201` |
+| `GET`    | `/ausencias`                          | Todas, com filtros e paginação     | `200`   |
+| `GET`    | `/ausencias/{id}`                     | Busca uma ausência                 | `200`   |
+| `PUT`    | `/ausencias/{id}`                     | Atualiza (o funcionário não muda)  | `200`   |
+| `DELETE` | `/ausencias/{id}`                     | Exclui                             | `204`   |
 
 Parâmetros da listagem de funcionários: `busca`, `situacao` (`ativo`, `afastado`, `desligado`),
 `departamento_id`, `cargo_id`, `pagina` (a partir de 1) e `por_pagina` (1 a 100, padrão 10).
 No cadastro, o funcionário recebe `departamento_id` e `cargo_id`; na resposta, `departamento` e `cargo`
-vêm como `{ "id", "nome" }`.
+vêm como `{ "id", "nome" }`, e `ausencia_atual` traz a férias ou afastamento em andamento hoje (ou `null`).
+
+Parâmetros de `/ausencias`: `funcionario_id`, `tipo`, `situacao` (`atuais` = em andamento ou agendadas,
+`em_andamento`, `agendada`, `concluida`), `pagina` e `por_pagina` (padrão 20). Cada item traz
+`funcionario` (`id`, `nome`, `desligado`), `tipo`, `tipo_rotulo`, `data_inicio`, `data_fim`, `dias`,
+`situacao` (calculada em relação a hoje) e `observacao`.
 
 ```json
 {
@@ -131,7 +160,8 @@ vêm como `{ "id", "nome" }`.
       "salario": 4500.5,
       "data_admissao": "2020-01-15",
       "situacao": "ativo",
-      "data_desligamento": null
+      "data_desligamento": null,
+      "ausencia_atual": { "id": 3, "tipo": "ferias", "tipo_rotulo": "Férias", "data_inicio": "2026-12-11", "data_fim": "2026-12-20" }
     }
   ],
   "meta": { "total": 1, "pagina": 1, "por_pagina": 10, "total_paginas": 1 }
@@ -159,6 +189,7 @@ vêm como `{ "id", "nome" }`.
 | `409`  | `cpf_conflict`, `email_conflict`         | `UNIQUE` do banco recusou (corrida entre dois pedidos)  |
 | `409`  | `departamento_em_uso`, `cargo_em_uso`    | excluir departamento ou cargo com funcionário vinculado |
 | `409`  | `faixa_salarial_em_uso`                  | nova faixa deixaria funcionário ativo/afastado de fora  |
+| `409`  | `ausencia_sobreposta`                    | o gatilho do banco recusou períodos sobrepostos (corrida) |
 | `415`  | `unsupported_media_type`                 | corpo sem `Content-Type: application/json`              |
 | `422`  | `validation_error`                       | campos ou parâmetros de listagem inválidos              |
 | `500`  | `internal_error`                         | erro inesperado (detalhes só no log do container)       |
@@ -179,6 +210,11 @@ curl -X POST http://localhost:8080/api/funcionarios \
   -d '{"nome":"José da Silva","cpf":"529.982.247-25","rg":"MG-12.345.678","data_nascimento":"1990-05-10",
        "email":"jose@empresa.com.br","telefone":"(31) 98765-4321","departamento_id":1,"cargo_id":1,
        "salario":"4500.50","data_admissao":"2020-01-15"}'
+
+curl -X POST http://localhost:8080/api/funcionarios/1/ausencias \
+  -H 'Content-Type: application/json' -d '{"tipo":"ferias","data_inicio":"2027-01-04","data_fim":"2027-01-18"}'
+
+curl 'http://localhost:8080/api/ausencias?situacao=atuais'
 
 curl -X POST http://localhost:8080/api/funcionarios/1/desligamento \
   -H 'Content-Type: application/json' -d '{"data_desligamento":"2024-03-31"}'
@@ -205,6 +241,11 @@ estrangeira `ON DELETE RESTRICT` (a conexão liga `PRAGMA foreign_keys`). Se o b
 funcionários da Fase 2, eles vão para "Sem departamento" e "Sem cargo definido", cuja faixa cobre os
 salários existentes; num banco novo nada disso é criado.
 
+A migração 003 cria `ausencias`, ligada ao funcionário com `ON DELETE CASCADE` (só um cadastro feito por
+engano pode ser excluído, e leva as ausências junto; desligado não pode ser excluído). O banco repete as
+regras essenciais: fim não anterior ao início, férias de no máximo 30 dias (`CHECK`) e **dois gatilhos**
+que recusam períodos sobrepostos do mesmo funcionário, inclusive em dois pedidos simultâneos.
+
 ---
 
 ## 5. Estrutura
@@ -214,15 +255,15 @@ salários existentes; num banco novo nada disso é criado.
 ├── docker-compose.yml          # aplicação + perfil "testes"
 ├── backend/
 │   ├── bin/init-db.php         # aplica as migrações na subida do container
-│   ├── database/migrations/    # 001_funcionarios.sql, 002_departamentos_cargos.sql
+│   ├── database/migrations/    # 001_funcionarios.sql, 002_departamentos_cargos.sql, 003_ausencias.sql
 │   ├── docker/                 # vhost do Apache, php.ini, entrypoint
 │   ├── public/index.php        # único ponto de entrada da API
 │   ├── src/
 │   │   ├── Bootstrap.php       # monta as dependências (composition root)
 │   │   ├── Routes.php          # tabela de rotas
 │   │   ├── Controller/         # HTTP <-> serviço
-│   │   ├── Service/            # regras de negócio (únicos, desligamento, faixa, vínculos)
-│   │   ├── Domain/             # Funcionario, Departamento, Cargo, Dinheiro, Cpf, Data, validadores
+│   │   ├── Service/            # regras de negócio (únicos, desligamento, faixa, vínculos, ausências)
+│   │   ├── Domain/             # Funcionario, Departamento, Cargo, Ausencia, Dinheiro, Cpf, Data, validadores
 │   │   ├── Repository/         # interface, implementação PDO, filtro e página
 │   │   ├── Database/           # conexão PDO e Migrator
 │   │   ├── Http/               # Request, Response, Router, Cors, ErrorHandler, Presenter
@@ -238,7 +279,7 @@ salários existentes; num banco novo nada disso é criado.
 │   │       ├── validador.js    # mesmas regras da API
 │   │       ├── formatos.js     # telefone, datas, dinheiro
 │   │       ├── cpf.js
-│   │       ├── ui/             # abas, formulário, tabela, filtros, desligamento, cadastros
+│   │       ├── ui/             # abas, formulário, tabela, filtros, desligamento, cadastros, ausências
 │   │       └── app.js          # orquestração
 │   └── tests/                  # suíte do navegador, rodada no Node
 └── scripts/smoke-test.sh       # teste de fumaça com curl
@@ -265,9 +306,9 @@ cd frontend && node tests/rodar.js
 
 | Suíte            | Casos | O que cobre |
 | ---------------- | ----: | ----------- |
-| Unidade (PHP)    | 282   | CPF, validação de cada campo, serviço, filtros, migrações (incluindo a 002 sobre um banco da Fase 2), departamentos e cargos (nome único, faixa, exclusão bloqueada), erros e o contrato do repositório rodado no SQLite e num dublê em memória |
-| HTTP (PHP)       | 100   | CRUD, duplicados, busca/filtros/paginação, desligamento e 409, departamentos e cargos (faixa, em uso), protocolo (404, 405, 415, CORS, HEAD, OPTIONS, Location atrás do proxy) |
-| Frontend (Node)  | 175   | as mesmas regras de validação do backend (inclusive a faixa do cargo), máscaras, formatos, cliente HTTP, abas e textos das telas |
+| Unidade (PHP)    | 327   | CPF, validação de cada campo, serviço, filtros, migrações (incluindo a 002 sobre um banco da Fase 2), departamentos e cargos (nome único, faixa, exclusão bloqueada), férias e afastamentos (limites, admissão, sobreposição, gatilhos do banco, desligado), erros e o contrato do repositório rodado no SQLite e num dublê em memória |
+| HTTP (PHP)       | 117   | CRUD, duplicados, busca/filtros/paginação, desligamento e 409, departamentos e cargos (faixa, em uso), férias e afastamentos (regras, filtros, desligamento), protocolo (404, 405, 415, CORS, HEAD, OPTIONS, Location atrás do proxy) |
+| Frontend (Node)  | 201   | as mesmas regras de validação do backend (inclusive a faixa do cargo e as das ausências), máscaras, formatos, cliente HTTP, abas e textos das telas |
 
 A suíte HTTP roda contra o serviço `backend-testes`, com banco em memória, porque ela desliga
 funcionários, e desligado não pode ser apagado. O banco de demonstração nunca recebe dados de teste.
@@ -280,6 +321,10 @@ funcionários, e desligado não pode ser apagado. O banco de demonstração nunc
   (`Http/ErrorHandler`).
 - **Desligar não é excluir**: o histórico do funcionário é preservado, como exige um sistema de RH.
   Pelo mesmo motivo, um departamento ou cargo usado por um desligado não pode ser excluído.
+- **Ausência é um período fechado** (as duas pontas contam como dias) e a situação dela (agendada, em
+  andamento, concluída) é calculada na hora, em relação a hoje, em vez de guardada e ficar velha.
+- **A situação do funcionário continua manual** (ativo ou afastado): registrar uma licença não muda o
+  cadastro sozinho. A lista mostra, ao lado da situação, quem está ausente hoje.
 - **A faixa salarial é do cargo** e é conferida nos dois sentidos: ao salvar o funcionário e ao mudar
   a faixa. Desligados não prendem a faixa, porque o salário deles é histórico.
 - **Dinheiro em centavos inteiros** no banco; o salário digitado como texto vira centavos sem passar
@@ -310,7 +355,7 @@ funcionários, e desligado não pode ser apagado. O banco de demonstração nunc
 | 1    | Correção dos 12 defeitos do projeto original, cada um com teste          | concluída  |
 | 2    | Pessoa vira Funcionário, migrações, busca, paginação e desligamento      | concluída  |
 | 3    | Departamentos e cargos (faixa salarial)                                  | concluída  |
-| 4    | Férias e afastamentos                                                    | a fazer    |
+| 4    | Férias e afastamentos                                                    | concluída  |
 | 5    | Login e perfis de acesso (proteção do salário)                           | a fazer    |
 | 6    | Novo visual: menu lateral, painel e telas responsivas                    | a fazer    |
 | 7    | Docker final, funcionários fictícios carregados automaticamente, README  | a fazer    |

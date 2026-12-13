@@ -1,6 +1,6 @@
 import { formatarCpf } from '../cpf.js';
 import {
-  formatarData, formatarMoeda, formatarTelefone, rotuloSituacao,
+  formatarData, formatarMoeda, formatarTelefone, rotuloSituacao, textoDaAusenciaAtual,
 } from '../formatos.js';
 
 /**
@@ -160,6 +160,13 @@ function criarCelulaSituacao(funcionario) {
   selo.className = `selo selo--${funcionario.situacao}`;
   selo.textContent = rotuloSituacao(funcionario.situacao);
   celula.append(selo);
+
+  if (funcionario.ausencia_atual) {
+    const ausencia = document.createElement('span');
+    ausencia.className = 'selo-ausencia';
+    ausencia.textContent = textoDaAusenciaAtual(funcionario.ausencia_atual);
+    celula.append(ausencia);
+  }
 
   if (funcionario.data_desligamento) {
     const data = document.createElement('span');
