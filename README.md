@@ -7,13 +7,6 @@ Programação Web.
 **Sem frameworks.** Apenas Apache, PHP 8.3, JavaScript (módulos ES nativos), HTML, CSS, MariaDB e Docker.
 Nada de Laravel, React, Composer ou `npm install`.
 
-> Estado atual: **concluído (8 de 8 fases)**. Os defeitos do projeto original foram corrigidos (Fase 1), o cadastro
-> genérico de pessoas virou o cadastro de funcionários (Fase 2), entraram departamentos e cargos com
-> faixa salarial (Fase 3), o registro de férias e afastamentos (Fase 4), o login com perfis de acesso
-> (Fase 5), o novo visual com menu lateral e painel (Fase 6) e os dados de demonstração com um acesso
-> de cada perfil (Fase 7), com verificação final (Fase 8). Depois, o banco passou de SQLite para
-> MariaDB, com as mesmas tabelas, regras e dados de demonstração. Ver [Roteiro](#9-roteiro).
-
 ---
 
 ## 1. Como executar
