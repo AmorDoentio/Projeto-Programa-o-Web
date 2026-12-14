@@ -502,17 +502,3 @@ Feita sobre o código deste repositório:
 | Salário e documentos                                     | filtrados na API conforme o perfil (testado por HTTP) |
 
 ---
-
-## 9. Roteiro
-
-| Fase | Conteúdo                                                                 | Estado     |
-| ---- | ------------------------------------------------------------------------ | ---------- |
-| 1    | Correção dos 12 defeitos do projeto original, cada um com teste          | concluída  |
-| 2    | Pessoa vira Funcionário, migrações, busca, paginação e desligamento      | concluída  |
-| 3    | Departamentos e cargos (faixa salarial)                                  | concluída  |
-| 4    | Férias e afastamentos                                                    | concluída  |
-| 5    | Login e perfis de acesso (proteção do salário)                           | concluída  |
-| 6    | Novo visual: menu lateral, painel e telas responsivas                    | concluída  |
-| 7    | Docker final, funcionários fictícios carregados automaticamente, README  | concluída  |
-| 8    | Verificação final                                                        | concluída  |
-| +    | Banco migrado de SQLite para MariaDB, com os mesmos dados de demonstração | concluída  |
